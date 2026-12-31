@@ -1,4 +1,4 @@
-package fun.tommi.pinpoint
+package `fun`.tommi.pinpoint
 
 import io.flutter.embedding.android.FlutterFragmentActivity
 
