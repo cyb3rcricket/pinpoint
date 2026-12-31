@@ -224,7 +224,11 @@ void main() {
         final invalidPayloads = <String>[
           // 1. Syntax error
           '{not-valid-json',
-          // 2. Unsupported schema version
+          // 2. Wrong app identifier
+          encodeModified((r) => r['app'] = 'com.example.otherapp'),
+          // 3. Missing app identifier
+          encodeModified((r) => r.remove('app')),
+          // 4. Unsupported schema version
           encodeModified((r) => r['schemaVersion'] = 2),
           // 3. Zero doseMg (must enforce doseMg > 0)
           encodeModified((r) {
