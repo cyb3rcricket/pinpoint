@@ -104,13 +104,23 @@ class _LogShotSheetState extends State<LogShotSheet> {
     final deps = AppScope.of(context);
     final settings = await deps.settingsRepository.getSettings();
     final activeVials = await deps.vialRepository.getActiveVials();
+    final existing = widget.existingInjection;
+    final availableVials = List<Vial>.of(activeVials);
+    if (existing?.vialId != null &&
+        !availableVials.any((v) => v.id == existing!.vialId)) {
+      final archivedVial = await deps.vialRepository.getVialById(
+        existing!.vialId!,
+      );
+      if (archivedVial != null) {
+        availableVials.add(archivedVial);
+      }
+    }
     final allInjections = await deps.injectionRepository.getAllInjections();
 
     InjectionSite? lastRecordedSite;
     for (var i = allInjections.length - 1; i >= 0; i--) {
       final row = allInjections[i];
-      if (widget.existingInjection != null &&
-          row.id == widget.existingInjection!.id) {
+      if (existing != null && row.id == existing.id) {
         continue;
       }
       if (row.injectionSite != null) {
@@ -119,12 +129,11 @@ class _LogShotSheetState extends State<LogShotSheet> {
       }
     }
 
-    final existing = widget.existingInjection;
     if (!mounted) return;
 
     setState(() {
       _copy = StealthCopy(stealthMode: settings.stealthMode);
-      _vials = activeVials;
+      _vials = availableVials;
       _previousSite = lastRecordedSite;
 
       if (existing != null) {
@@ -259,7 +268,7 @@ class _LogShotSheetState extends State<LogShotSheet> {
     final dose = double.tryParse(_doseController.text.trim());
     if (dose == null || !dose.isFinite || dose <= 0.0) {
       setState(() {
-        _errorText = 'Please enter a valid dose greater than 0 mg.';
+        _errorText = _copy.invalidDoseError;
       });
       return;
     }
@@ -270,8 +279,7 @@ class _LogShotSheetState extends State<LogShotSheet> {
       drawnMl = double.tryParse(rawMl);
       if (drawnMl == null || !drawnMl.isFinite || drawnMl <= 0.0) {
         setState(() {
-          _errorText =
-              'Drawn volume must be greater than 0 mL (or left blank).';
+          _errorText = _copy.invalidVolumeError;
         });
         return;
       }
@@ -436,15 +444,19 @@ class _LogShotSheetState extends State<LogShotSheet> {
                       DropdownMenuItem<int?>(
                         value: v.id,
                         child: Text(
-                          '${v.label} (${v.ester.shortName} · '
-                          '${formatCleanDecimal(v.concentrationMgPerMl, maxDecimals: 1)} mg/mL)',
+                          _copy.stealthMode
+                              ? '${v.label}${v.isActive ? '' : ' (Archived)'} '
+                                    '(${_copy.formatStrength(formatCleanDecimal(v.concentrationMgPerMl, maxDecimals: 1))})'
+                              : '${v.label}${v.isActive ? '' : ' (Archived)'} '
+                                    '(${v.ester.shortName} · '
+                                    '${_copy.formatStrength(formatCleanDecimal(v.concentrationMgPerMl, maxDecimals: 1))})',
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                    const DropdownMenuItem<int?>(
+                    DropdownMenuItem<int?>(
                       value: null,
                       child: Text(
-                        'No vial / Custom concentration',
+                        _copy.noSupplyOptionLabel,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -465,9 +477,7 @@ class _LogShotSheetState extends State<LogShotSheet> {
                         initialValue: _ester,
                         isExpanded: true,
                         decoration: InputDecoration(
-                          labelText: _copy.stealthMode
-                              ? 'Formulation'
-                              : 'Ester',
+                          labelText: _copy.esterFieldLabel,
                         ),
                         items: [
                           for (final e in EstradiolEster.values)
@@ -496,9 +506,9 @@ class _LogShotSheetState extends State<LogShotSheet> {
                           decimal: true,
                         ),
                         style: AppTheme.tabular(theme.textTheme.bodyLarge),
-                        decoration: const InputDecoration(
-                          labelText: 'Strength',
-                          suffixText: 'mg/mL',
+                        decoration: InputDecoration(
+                          labelText: _copy.strengthLabel,
+                          suffixText: _copy.strengthUnitSuffix,
                         ),
                         onChanged: (_) {
                           setState(() {
@@ -523,10 +533,11 @@ class _LogShotSheetState extends State<LogShotSheet> {
                 drawnMlController: _drawnMlController,
                 u100UnitsController: _u100Controller,
                 concentrationMgPerMl: _activeConcentrationMgPerMl,
+                copy: _copy,
               ),
               const SizedBox(height: 18),
 
-              // Route selector (`SubQ` / `IM`)
+              // Route selector (`SubQ` / `IM` or stealth modes)
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -534,20 +545,24 @@ class _LogShotSheetState extends State<LogShotSheet> {
                 runSpacing: 8,
                 children: [
                   Text(
-                    'Route',
+                    _copy.routeLabel,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   SegmentedButton<AdministrationRoute>(
-                    segments: const [
+                    segments: [
                       ButtonSegment(
                         value: AdministrationRoute.subq,
-                        label: Text('SubQ'),
+                        label: Text(
+                          _copy.routeShortLabel(AdministrationRoute.subq),
+                        ),
                       ),
                       ButtonSegment(
                         value: AdministrationRoute.im,
-                        label: Text('IM'),
+                        label: Text(
+                          _copy.routeShortLabel(AdministrationRoute.im),
+                        ),
                       ),
                     ],
                     selected: {_route},
@@ -559,7 +574,7 @@ class _LogShotSheetState extends State<LogShotSheet> {
 
               // Visual Body Site Picker
               Text(
-                _copy.stealthMode ? 'Rotation Zone' : 'Injection Site',
+                _copy.siteSectionLabel,
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
@@ -570,6 +585,7 @@ class _LogShotSheetState extends State<LogShotSheet> {
                 selectedSite: _selectedSite,
                 previousSite: _previousSite,
                 recommendedSite: _recommendedSite,
+                copy: _copy,
                 onSiteChanged: (site) => setState(() => _selectedSite = site),
               ),
               const SizedBox(height: 16),

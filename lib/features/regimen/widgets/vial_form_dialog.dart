@@ -69,16 +69,18 @@ class _VialFormDialogState extends State<VialFormDialog> {
   }
 
   Future<void> _save() async {
+    final copy = widget.copy;
     final label = _labelController.text.trim();
     if (label.isEmpty) {
-      setState(() => _errorText = 'Please enter a label for this vial.');
+      setState(() => _errorText = copy.supplyLabelRequiredError);
       return;
     }
 
     final conc = double.tryParse(_concentrationController.text.trim());
     if (conc == null || !conc.isFinite || conc <= 0.0) {
       setState(
-        () => _errorText = 'Concentration must be greater than 0 mg/mL.',
+        () => _errorText =
+            '${copy.strengthLabel} must be greater than 0 ${copy.strengthUnitSuffix}.',
       );
       return;
     }
@@ -89,7 +91,8 @@ class _VialFormDialogState extends State<VialFormDialog> {
       totalVol = double.tryParse(rawVol);
       if (totalVol == null || !totalVol.isFinite || totalVol <= 0.0) {
         setState(
-          () => _errorText = 'Total volume must be > 0 mL (or left blank).',
+          () => _errorText =
+              '${copy.totalVolumeLabel} must be > 0 ${copy.volumeUnitSuffix} (or left blank).',
         );
         return;
       }
@@ -145,9 +148,9 @@ class _VialFormDialogState extends State<VialFormDialog> {
               TextField(
                 key: const Key('vial_label_field'),
                 controller: _labelController,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Label',
-                  hintText: 'e.g., EEn 40 mg/mL #1',
+                  hintText: widget.copy.supplyLabelHint,
                 ),
               ),
               const SizedBox(height: 12),
@@ -155,7 +158,7 @@ class _VialFormDialogState extends State<VialFormDialog> {
                 initialValue: _ester,
                 isExpanded: true,
                 decoration: InputDecoration(
-                  labelText: widget.copy.stealthMode ? 'Formulation' : 'Ester',
+                  labelText: widget.copy.esterFieldLabel,
                 ),
                 items: [
                   for (final e in EstradiolEster.values)
@@ -182,9 +185,9 @@ class _VialFormDialogState extends State<VialFormDialog> {
                         decimal: true,
                       ),
                       style: AppTheme.tabular(theme.textTheme.bodyLarge),
-                      decoration: const InputDecoration(
-                        labelText: 'Strength',
-                        suffixText: 'mg/mL',
+                      decoration: InputDecoration(
+                        labelText: widget.copy.strengthLabel,
+                        suffixText: widget.copy.strengthUnitSuffix,
                       ),
                     ),
                   ),
@@ -197,9 +200,9 @@ class _VialFormDialogState extends State<VialFormDialog> {
                         decimal: true,
                       ),
                       style: AppTheme.tabular(theme.textTheme.bodyLarge),
-                      decoration: const InputDecoration(
-                        labelText: 'Total Vol',
-                        suffixText: 'mL',
+                      decoration: InputDecoration(
+                        labelText: widget.copy.totalVolumeLabel,
+                        suffixText: widget.copy.volumeUnitSuffix,
                       ),
                     ),
                   ),

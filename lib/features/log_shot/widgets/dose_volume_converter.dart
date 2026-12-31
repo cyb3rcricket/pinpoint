@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:pinpoint/core/pk/unit_converters.dart';
 import 'package:pinpoint/core/theme/app_theme.dart';
+import 'package:pinpoint/core/theme/stealth_copy.dart';
 
 /// Formats a floating-point number with at most [maxDecimals] places while
 /// stripping redundant trailing zeros (e.g., `0.125`, `4.5`, `12`).
@@ -25,6 +26,7 @@ class DoseVolumeConverter extends StatelessWidget {
     required this.drawnMlController,
     required this.u100UnitsController,
     required this.concentrationMgPerMl,
+    this.copy = const StealthCopy(stealthMode: false),
     this.onValuesChanged,
   });
 
@@ -39,6 +41,9 @@ class DoseVolumeConverter extends StatelessWidget {
 
   /// Active vial or manual concentration (`mg/mL`), or `null` if unspecified.
   final double? concentrationMgPerMl;
+
+  /// Normal vs. stealth label resolver.
+  final StealthCopy copy;
 
   /// Optional callback fired after any field edit updates sibling controllers.
   final VoidCallback? onValuesChanged;
@@ -100,6 +105,9 @@ class DoseVolumeConverter extends StatelessWidget {
       }
     } else if (raw.trim().isEmpty) {
       u100UnitsController.text = '';
+      if (conc != null && conc > 0.0) {
+        doseMgController.text = '';
+      }
     }
     onValuesChanged?.call();
   }
@@ -119,6 +127,9 @@ class DoseVolumeConverter extends StatelessWidget {
       }
     } else if (raw.trim().isEmpty) {
       drawnMlController.text = '';
+      if (conc != null && conc > 0.0) {
+        doseMgController.text = '';
+      }
     }
     onValuesChanged?.call();
   }
@@ -143,9 +154,9 @@ class DoseVolumeConverter extends StatelessWidget {
                   decimal: true,
                 ),
                 style: AppTheme.tabular(theme.textTheme.bodyLarge),
-                decoration: const InputDecoration(
-                  labelText: 'Dose',
-                  suffixText: 'mg',
+                decoration: InputDecoration(
+                  labelText: copy.doseLabel,
+                  suffixText: copy.doseUnitSuffix,
                 ),
                 onChanged: _handleDoseChanged,
               ),
@@ -159,9 +170,9 @@ class DoseVolumeConverter extends StatelessWidget {
                   decimal: true,
                 ),
                 style: AppTheme.tabular(theme.textTheme.bodyLarge),
-                decoration: const InputDecoration(
-                  labelText: 'Volume',
-                  suffixText: 'mL',
+                decoration: InputDecoration(
+                  labelText: copy.volumeLabel,
+                  suffixText: copy.volumeUnitSuffix,
                 ),
                 onChanged: _handleVolumeChanged,
               ),
@@ -175,9 +186,9 @@ class DoseVolumeConverter extends StatelessWidget {
                   decimal: true,
                 ),
                 style: AppTheme.tabular(theme.textTheme.bodyLarge),
-                decoration: const InputDecoration(
-                  labelText: 'U-100',
-                  suffixText: 'u',
+                decoration: InputDecoration(
+                  labelText: copy.u100Label,
+                  suffixText: copy.u100UnitSuffix,
                 ),
                 onChanged: _handleUnitsChanged,
               ),
@@ -187,7 +198,11 @@ class DoseVolumeConverter extends StatelessWidget {
         if (hasConcentration) ...[
           const SizedBox(height: 6),
           Text(
-            'Synced at ${formatCleanDecimal(concentrationMgPerMl!, maxDecimals: 1)} mg/mL · 100 u = 1.00 mL',
+            copy.converterSyncCaption(
+              copy.formatStrength(
+                formatCleanDecimal(concentrationMgPerMl!, maxDecimals: 1),
+              ),
+            ),
             style: AppTheme.tabular(
               theme.textTheme.labelSmall?.copyWith(
                 color: scheme.onSurfaceVariant,

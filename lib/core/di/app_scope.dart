@@ -72,8 +72,12 @@ class AppDependencies {
   /// Injectable time source (`DateTime.now` in production, fixed in tests).
   final Clock clock;
 
+  bool _disposed = false;
+
   /// Releases notifier resources and closes [database].
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
     themeModeNotifier.dispose();
     await database.close();
   }

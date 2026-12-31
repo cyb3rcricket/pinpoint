@@ -42,9 +42,10 @@ class HeroLevelCard extends StatelessWidget {
 
     final formattedValue = NumberFormat('#,##0').format(displayValue.round());
     final countdownInfo = _formatCountdown(projection, copy);
-    final lastSiteText =
-        latestInjection?.injectionSite?.displayName ??
-        (latestInjection == null ? 'None logged yet' : 'Site not recorded');
+    final lastSiteText = copy.siteDisplayName(
+      latestInjection?.injectionSite,
+      isEmptyHistory: latestInjection == null,
+    );
 
     return Card(
       child: Padding(
@@ -84,7 +85,7 @@ class HeroLevelCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  copy.stealthMode ? 'idx' : displayUnit.symbol,
+                  copy.concentrationUnitSymbol(displayUnit),
                   key: const Key('hero_concentration_unit'),
                   style: theme.textTheme.titleMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
@@ -146,10 +147,7 @@ class HeroLevelCard extends StatelessWidget {
     if (projection.isSteadyStatePreview ||
         projection.timeUntilNextShot == null ||
         projection.rawNextScheduledAt == null) {
-      return (
-        headline: copy.stealthMode ? 'Preview active' : 'No shots yet',
-        subtitle: copy.stealthMode ? 'Tap + to start' : 'Tap + Log Shot below',
-      );
+      return (headline: copy.noShotsHeadline, subtitle: copy.noShotsSubtitle);
     }
 
     final remaining = projection.timeUntilNextShot!;

@@ -172,6 +172,24 @@ void main() {
         },
       );
     }
+
+    test(
+      'steadyStateConcentration guards exp(-tau*k) underflow at ultra-small tau',
+      () {
+        for (final ester in EstradiolEster.values) {
+          final c = PkModel.steadyStateConcentration(
+            ester: ester,
+            doseMg: 5.0,
+            intervalDays: 1e-17,
+            timeInCycleDays: 0.0,
+            baselinePgMl: 10.0,
+          );
+          expect(c.isNaN, isFalse);
+          expect(c.isFinite, isTrue);
+          expect(c, greaterThanOrEqualTo(10.0));
+        }
+      },
+    );
   });
 
   group('PkModel — Steady-state curves & exact analytical mean', () {

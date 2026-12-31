@@ -193,5 +193,125 @@ void main() {
       );
       expect(atBaseline.trend, equals(PkTrend.baseline));
     });
+
+    test(
+      'future-only logged shots report upcoming countdown and nextProjectedDoseAt',
+      () {
+        final plannedShot = now.add(const Duration(days: 2));
+        final result = PkProjection.buildForRange(
+          loggedInjections: [
+            InjectionEvent(
+              timestamp: plannedShot,
+              ester: EstradiolEster.een,
+              doseMg: 5.0,
+            ),
+          ],
+          now: now,
+          range: ChartRange.days14,
+          config: config,
+        );
+
+        expect(result.isSteadyStatePreview, isFalse);
+        expect(result.isOverdue, isFalse);
+        expect(result.lastInjectionAt, isNull);
+        expect(result.rawNextScheduledAt, equals(plannedShot));
+        expect(result.nextProjectedDoseAt, equals(plannedShot));
+        expect(result.timeUntilNextShot, equals(const Duration(days: 2)));
+        expect(result.virtualFutureInjections.isEmpty, isTrue);
+      },
+    );
+
+    test(
+      'flat steady EEn and EUn regimens distinguish rising, peaking, and tapering legs',
+      () {
+        for (final ester in [EstradiolEster.een, EstradiolEster.eun]) {
+          final summary = PkModel.steadyStateSummary(
+            ester: ester,
+            doseMg: 5.0,
+            intervalDays: 7.0,
+            baselinePgMl: 10.0,
+          );
+          final steadyConfig = RegimenProjectionConfig(
+            defaultEster: ester,
+            defaultDoseMg: 5.0,
+            intervalDays: 7.0,
+            baselinePgMl: 10.0,
+          );
+
+          // Simulate a reached steady-state cycle with 40 weekly logged doses ending
+          // at `now` (`timeInCycleDays = 0`), then probe across the cycle.
+          final steadyInjections = <InjectionEvent>[
+            for (var i = 39; i >= 0; i--)
+              InjectionEvent(
+                timestamp: now.subtract(Duration(days: i * 7)),
+                ester: ester,
+                doseMg: 5.0,
+              ),
+          ];
+
+          // At trough: must NOT be labeled peaking.
+          final atTrough = PkProjection.buildForRange(
+            loggedInjections: steadyInjections,
+            now: now.add(
+              Duration(
+                microseconds:
+                    (summary.troughTimeDays * Duration.microsecondsPerDay)
+                        .round(),
+              ),
+            ),
+            range: ChartRange.days14,
+            config: steadyConfig,
+          );
+          expect(atTrough.trend, isNot(equals(PkTrend.peaking)));
+
+          // Midpoint between trough and peak on rising leg (wrapping modulo 7d) -> rising.
+          final risingSpan =
+              (summary.peakTimeDays - summary.troughTimeDays + 7.0) % 7.0;
+          final risingT = (summary.troughTimeDays + 0.5 * risingSpan) % 7.0;
+          final onRisingLeg = PkProjection.buildForRange(
+            loggedInjections: steadyInjections,
+            now: now.add(
+              Duration(
+                microseconds: (risingT * Duration.microsecondsPerDay).round(),
+              ),
+            ),
+            range: ChartRange.days14,
+            config: steadyConfig,
+          );
+          expect(onRisingLeg.trend, equals(PkTrend.rising));
+
+          // At true cycle peak -> peaking.
+          final atPeak = PkProjection.buildForRange(
+            loggedInjections: steadyInjections,
+            now: now.add(
+              Duration(
+                microseconds:
+                    (summary.peakTimeDays * Duration.microsecondsPerDay)
+                        .round(),
+              ),
+            ),
+            range: ChartRange.days14,
+            config: steadyConfig,
+          );
+          expect(atPeak.trend, equals(PkTrend.peaking));
+
+          // Midpoint between peak and trough on tapering leg (wrapping modulo 7d) -> tapering.
+          final taperingSpan =
+              (summary.troughTimeDays - summary.peakTimeDays + 7.0) % 7.0;
+          final taperingT = (summary.peakTimeDays + 0.5 * taperingSpan) % 7.0;
+          final onTaperingLeg = PkProjection.buildForRange(
+            loggedInjections: steadyInjections,
+            now: now.add(
+              Duration(
+                microseconds: (taperingT * Duration.microsecondsPerDay).round(),
+              ),
+            ),
+            range: ChartRange.days14,
+            config: steadyConfig,
+          );
+          expect(onTaperingLeg.trend, equals(PkTrend.tapering));
+        }
+      },
+    );
   });
 }
