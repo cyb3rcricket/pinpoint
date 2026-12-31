@@ -2084,6 +2084,46 @@ class $RegimenSettingsTableTable extends RegimenSettingsTable
     defaultValue: const Constant(false),
   );
   @override
+  late final GeneratedColumnWithTypeConverter<AppThemePreference, String>
+  themeMode =
+      GeneratedColumn<String>(
+        'theme_mode',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('system'),
+      ).withConverter<AppThemePreference>(
+        $RegimenSettingsTableTable.$converterthemeMode,
+      );
+  static const VerificationMeta _remindersEnabledMeta = const VerificationMeta(
+    'remindersEnabled',
+  );
+  @override
+  late final GeneratedColumn<bool> remindersEnabled = GeneratedColumn<bool>(
+    'reminders_enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("reminders_enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _reminderMinutesFromMidnightMeta =
+      const VerificationMeta('reminderMinutesFromMidnight');
+  @override
+  late final GeneratedColumn<int> reminderMinutesFromMidnight =
+      GeneratedColumn<int>(
+        'reminder_minutes_from_midnight',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(540),
+      );
+  @override
   List<GeneratedColumn> get $columns => [
     id,
     displayUnit,
@@ -2093,6 +2133,9 @@ class $RegimenSettingsTableTable extends RegimenSettingsTable
     baselinePgMl,
     preferredRoute,
     stealthMode,
+    themeMode,
+    remindersEnabled,
+    reminderMinutesFromMidnight,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2145,6 +2188,24 @@ class $RegimenSettingsTableTable extends RegimenSettingsTable
         ),
       );
     }
+    if (data.containsKey('reminders_enabled')) {
+      context.handle(
+        _remindersEnabledMeta,
+        remindersEnabled.isAcceptableOrUnknown(
+          data['reminders_enabled']!,
+          _remindersEnabledMeta,
+        ),
+      );
+    }
+    if (data.containsKey('reminder_minutes_from_midnight')) {
+      context.handle(
+        _reminderMinutesFromMidnightMeta,
+        reminderMinutesFromMidnight.isAcceptableOrUnknown(
+          data['reminder_minutes_from_midnight']!,
+          _reminderMinutesFromMidnightMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -2193,6 +2254,20 @@ class $RegimenSettingsTableTable extends RegimenSettingsTable
         DriftSqlType.bool,
         data['${effectivePrefix}stealth_mode'],
       )!,
+      themeMode: $RegimenSettingsTableTable.$converterthemeMode.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}theme_mode'],
+        )!,
+      ),
+      remindersEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}reminders_enabled'],
+      )!,
+      reminderMinutesFromMidnight: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}reminder_minutes_from_midnight'],
+      )!,
     );
   }
 
@@ -2207,6 +2282,8 @@ class $RegimenSettingsTableTable extends RegimenSettingsTable
       const EstradiolEsterConverter();
   static TypeConverter<AdministrationRoute, String> $converterpreferredRoute =
       const AdministrationRouteConverter();
+  static TypeConverter<AppThemePreference, String> $converterthemeMode =
+      const AppThemePreferenceConverter();
 }
 
 class RegimenSettings extends DataClass implements Insertable<RegimenSettings> {
@@ -2233,6 +2310,16 @@ class RegimenSettings extends DataClass implements Insertable<RegimenSettings> {
 
   /// Whether stealth / privacy-redacted labels are enabled in the UI.
   final bool stealthMode;
+
+  /// Persisted UI theme preference (`system`, `light`, or `dark`).
+  final AppThemePreference themeMode;
+
+  /// Whether local scheduled shot reminders are enabled.
+  final bool remindersEnabled;
+
+  /// Preferred reminder time expressed as minutes from local midnight
+  /// (`0..1439`; default `540` = 9:00 AM).
+  final int reminderMinutesFromMidnight;
   const RegimenSettings({
     required this.id,
     required this.displayUnit,
@@ -2242,6 +2329,9 @@ class RegimenSettings extends DataClass implements Insertable<RegimenSettings> {
     required this.baselinePgMl,
     required this.preferredRoute,
     required this.stealthMode,
+    required this.themeMode,
+    required this.remindersEnabled,
+    required this.reminderMinutesFromMidnight,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2268,6 +2358,15 @@ class RegimenSettings extends DataClass implements Insertable<RegimenSettings> {
       );
     }
     map['stealth_mode'] = Variable<bool>(stealthMode);
+    {
+      map['theme_mode'] = Variable<String>(
+        $RegimenSettingsTableTable.$converterthemeMode.toSql(themeMode),
+      );
+    }
+    map['reminders_enabled'] = Variable<bool>(remindersEnabled);
+    map['reminder_minutes_from_midnight'] = Variable<int>(
+      reminderMinutesFromMidnight,
+    );
     return map;
   }
 
@@ -2281,6 +2380,9 @@ class RegimenSettings extends DataClass implements Insertable<RegimenSettings> {
       baselinePgMl: Value(baselinePgMl),
       preferredRoute: Value(preferredRoute),
       stealthMode: Value(stealthMode),
+      themeMode: Value(themeMode),
+      remindersEnabled: Value(remindersEnabled),
+      reminderMinutesFromMidnight: Value(reminderMinutesFromMidnight),
     );
   }
 
@@ -2300,6 +2402,11 @@ class RegimenSettings extends DataClass implements Insertable<RegimenSettings> {
         json['preferredRoute'],
       ),
       stealthMode: serializer.fromJson<bool>(json['stealthMode']),
+      themeMode: serializer.fromJson<AppThemePreference>(json['themeMode']),
+      remindersEnabled: serializer.fromJson<bool>(json['remindersEnabled']),
+      reminderMinutesFromMidnight: serializer.fromJson<int>(
+        json['reminderMinutesFromMidnight'],
+      ),
     );
   }
   @override
@@ -2314,6 +2421,11 @@ class RegimenSettings extends DataClass implements Insertable<RegimenSettings> {
       'baselinePgMl': serializer.toJson<double>(baselinePgMl),
       'preferredRoute': serializer.toJson<AdministrationRoute>(preferredRoute),
       'stealthMode': serializer.toJson<bool>(stealthMode),
+      'themeMode': serializer.toJson<AppThemePreference>(themeMode),
+      'remindersEnabled': serializer.toJson<bool>(remindersEnabled),
+      'reminderMinutesFromMidnight': serializer.toJson<int>(
+        reminderMinutesFromMidnight,
+      ),
     };
   }
 
@@ -2326,6 +2438,9 @@ class RegimenSettings extends DataClass implements Insertable<RegimenSettings> {
     double? baselinePgMl,
     AdministrationRoute? preferredRoute,
     bool? stealthMode,
+    AppThemePreference? themeMode,
+    bool? remindersEnabled,
+    int? reminderMinutesFromMidnight,
   }) => RegimenSettings(
     id: id ?? this.id,
     displayUnit: displayUnit ?? this.displayUnit,
@@ -2335,6 +2450,10 @@ class RegimenSettings extends DataClass implements Insertable<RegimenSettings> {
     baselinePgMl: baselinePgMl ?? this.baselinePgMl,
     preferredRoute: preferredRoute ?? this.preferredRoute,
     stealthMode: stealthMode ?? this.stealthMode,
+    themeMode: themeMode ?? this.themeMode,
+    remindersEnabled: remindersEnabled ?? this.remindersEnabled,
+    reminderMinutesFromMidnight:
+        reminderMinutesFromMidnight ?? this.reminderMinutesFromMidnight,
   );
   RegimenSettings copyWithCompanion(RegimenSettingsTableCompanion data) {
     return RegimenSettings(
@@ -2360,6 +2479,13 @@ class RegimenSettings extends DataClass implements Insertable<RegimenSettings> {
       stealthMode: data.stealthMode.present
           ? data.stealthMode.value
           : this.stealthMode,
+      themeMode: data.themeMode.present ? data.themeMode.value : this.themeMode,
+      remindersEnabled: data.remindersEnabled.present
+          ? data.remindersEnabled.value
+          : this.remindersEnabled,
+      reminderMinutesFromMidnight: data.reminderMinutesFromMidnight.present
+          ? data.reminderMinutesFromMidnight.value
+          : this.reminderMinutesFromMidnight,
     );
   }
 
@@ -2373,7 +2499,10 @@ class RegimenSettings extends DataClass implements Insertable<RegimenSettings> {
           ..write('intervalDays: $intervalDays, ')
           ..write('baselinePgMl: $baselinePgMl, ')
           ..write('preferredRoute: $preferredRoute, ')
-          ..write('stealthMode: $stealthMode')
+          ..write('stealthMode: $stealthMode, ')
+          ..write('themeMode: $themeMode, ')
+          ..write('remindersEnabled: $remindersEnabled, ')
+          ..write('reminderMinutesFromMidnight: $reminderMinutesFromMidnight')
           ..write(')'))
         .toString();
   }
@@ -2388,6 +2517,9 @@ class RegimenSettings extends DataClass implements Insertable<RegimenSettings> {
     baselinePgMl,
     preferredRoute,
     stealthMode,
+    themeMode,
+    remindersEnabled,
+    reminderMinutesFromMidnight,
   );
   @override
   bool operator ==(Object other) =>
@@ -2400,7 +2532,11 @@ class RegimenSettings extends DataClass implements Insertable<RegimenSettings> {
           other.intervalDays == this.intervalDays &&
           other.baselinePgMl == this.baselinePgMl &&
           other.preferredRoute == this.preferredRoute &&
-          other.stealthMode == this.stealthMode);
+          other.stealthMode == this.stealthMode &&
+          other.themeMode == this.themeMode &&
+          other.remindersEnabled == this.remindersEnabled &&
+          other.reminderMinutesFromMidnight ==
+              this.reminderMinutesFromMidnight);
 }
 
 class RegimenSettingsTableCompanion extends UpdateCompanion<RegimenSettings> {
@@ -2412,6 +2548,9 @@ class RegimenSettingsTableCompanion extends UpdateCompanion<RegimenSettings> {
   final Value<double> baselinePgMl;
   final Value<AdministrationRoute> preferredRoute;
   final Value<bool> stealthMode;
+  final Value<AppThemePreference> themeMode;
+  final Value<bool> remindersEnabled;
+  final Value<int> reminderMinutesFromMidnight;
   const RegimenSettingsTableCompanion({
     this.id = const Value.absent(),
     this.displayUnit = const Value.absent(),
@@ -2421,6 +2560,9 @@ class RegimenSettingsTableCompanion extends UpdateCompanion<RegimenSettings> {
     this.baselinePgMl = const Value.absent(),
     this.preferredRoute = const Value.absent(),
     this.stealthMode = const Value.absent(),
+    this.themeMode = const Value.absent(),
+    this.remindersEnabled = const Value.absent(),
+    this.reminderMinutesFromMidnight = const Value.absent(),
   });
   RegimenSettingsTableCompanion.insert({
     this.id = const Value.absent(),
@@ -2431,6 +2573,9 @@ class RegimenSettingsTableCompanion extends UpdateCompanion<RegimenSettings> {
     this.baselinePgMl = const Value.absent(),
     this.preferredRoute = const Value.absent(),
     this.stealthMode = const Value.absent(),
+    this.themeMode = const Value.absent(),
+    this.remindersEnabled = const Value.absent(),
+    this.reminderMinutesFromMidnight = const Value.absent(),
   });
   static Insertable<RegimenSettings> custom({
     Expression<int>? id,
@@ -2441,6 +2586,9 @@ class RegimenSettingsTableCompanion extends UpdateCompanion<RegimenSettings> {
     Expression<double>? baselinePgMl,
     Expression<String>? preferredRoute,
     Expression<bool>? stealthMode,
+    Expression<String>? themeMode,
+    Expression<bool>? remindersEnabled,
+    Expression<int>? reminderMinutesFromMidnight,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -2451,6 +2599,10 @@ class RegimenSettingsTableCompanion extends UpdateCompanion<RegimenSettings> {
       if (baselinePgMl != null) 'baseline_pg_ml': baselinePgMl,
       if (preferredRoute != null) 'preferred_route': preferredRoute,
       if (stealthMode != null) 'stealth_mode': stealthMode,
+      if (themeMode != null) 'theme_mode': themeMode,
+      if (remindersEnabled != null) 'reminders_enabled': remindersEnabled,
+      if (reminderMinutesFromMidnight != null)
+        'reminder_minutes_from_midnight': reminderMinutesFromMidnight,
     });
   }
 
@@ -2463,6 +2615,9 @@ class RegimenSettingsTableCompanion extends UpdateCompanion<RegimenSettings> {
     Value<double>? baselinePgMl,
     Value<AdministrationRoute>? preferredRoute,
     Value<bool>? stealthMode,
+    Value<AppThemePreference>? themeMode,
+    Value<bool>? remindersEnabled,
+    Value<int>? reminderMinutesFromMidnight,
   }) {
     return RegimenSettingsTableCompanion(
       id: id ?? this.id,
@@ -2473,6 +2628,10 @@ class RegimenSettingsTableCompanion extends UpdateCompanion<RegimenSettings> {
       baselinePgMl: baselinePgMl ?? this.baselinePgMl,
       preferredRoute: preferredRoute ?? this.preferredRoute,
       stealthMode: stealthMode ?? this.stealthMode,
+      themeMode: themeMode ?? this.themeMode,
+      remindersEnabled: remindersEnabled ?? this.remindersEnabled,
+      reminderMinutesFromMidnight:
+          reminderMinutesFromMidnight ?? this.reminderMinutesFromMidnight,
     );
   }
 
@@ -2515,6 +2674,19 @@ class RegimenSettingsTableCompanion extends UpdateCompanion<RegimenSettings> {
     if (stealthMode.present) {
       map['stealth_mode'] = Variable<bool>(stealthMode.value);
     }
+    if (themeMode.present) {
+      map['theme_mode'] = Variable<String>(
+        $RegimenSettingsTableTable.$converterthemeMode.toSql(themeMode.value),
+      );
+    }
+    if (remindersEnabled.present) {
+      map['reminders_enabled'] = Variable<bool>(remindersEnabled.value);
+    }
+    if (reminderMinutesFromMidnight.present) {
+      map['reminder_minutes_from_midnight'] = Variable<int>(
+        reminderMinutesFromMidnight.value,
+      );
+    }
     return map;
   }
 
@@ -2528,7 +2700,10 @@ class RegimenSettingsTableCompanion extends UpdateCompanion<RegimenSettings> {
           ..write('intervalDays: $intervalDays, ')
           ..write('baselinePgMl: $baselinePgMl, ')
           ..write('preferredRoute: $preferredRoute, ')
-          ..write('stealthMode: $stealthMode')
+          ..write('stealthMode: $stealthMode, ')
+          ..write('themeMode: $themeMode, ')
+          ..write('remindersEnabled: $remindersEnabled, ')
+          ..write('reminderMinutesFromMidnight: $reminderMinutesFromMidnight')
           ..write(')'))
         .toString();
   }
@@ -3793,6 +3968,9 @@ typedef $$RegimenSettingsTableTableCreateCompanionBuilder =
       Value<double> baselinePgMl,
       Value<AdministrationRoute> preferredRoute,
       Value<bool> stealthMode,
+      Value<AppThemePreference> themeMode,
+      Value<bool> remindersEnabled,
+      Value<int> reminderMinutesFromMidnight,
     });
 typedef $$RegimenSettingsTableTableUpdateCompanionBuilder =
     RegimenSettingsTableCompanion Function({
@@ -3804,6 +3982,9 @@ typedef $$RegimenSettingsTableTableUpdateCompanionBuilder =
       Value<double> baselinePgMl,
       Value<AdministrationRoute> preferredRoute,
       Value<bool> stealthMode,
+      Value<AppThemePreference> themeMode,
+      Value<bool> remindersEnabled,
+      Value<int> reminderMinutesFromMidnight,
     });
 
 class $$RegimenSettingsTableTableFilterComposer
@@ -3861,6 +4042,22 @@ class $$RegimenSettingsTableTableFilterComposer
     column: $table.stealthMode,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnWithTypeConverterFilters<AppThemePreference, AppThemePreference, String>
+  get themeMode => $composableBuilder(
+    column: $table.themeMode,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<bool> get remindersEnabled => $composableBuilder(
+    column: $table.remindersEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get reminderMinutesFromMidnight => $composableBuilder(
+    column: $table.reminderMinutesFromMidnight,
+    builder: (column) => ColumnFilters(column),
+  );
 }
 
 class $$RegimenSettingsTableTableOrderingComposer
@@ -3909,6 +4106,21 @@ class $$RegimenSettingsTableTableOrderingComposer
 
   ColumnOrderings<bool> get stealthMode => $composableBuilder(
     column: $table.stealthMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get themeMode => $composableBuilder(
+    column: $table.themeMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get remindersEnabled => $composableBuilder(
+    column: $table.remindersEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get reminderMinutesFromMidnight => $composableBuilder(
+    column: $table.reminderMinutesFromMidnight,
     builder: (column) => ColumnOrderings(column),
   );
 }
@@ -3960,6 +4172,19 @@ class $$RegimenSettingsTableTableAnnotationComposer
 
   GeneratedColumn<bool> get stealthMode => $composableBuilder(
     column: $table.stealthMode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<AppThemePreference, String> get themeMode =>
+      $composableBuilder(column: $table.themeMode, builder: (column) => column);
+
+  GeneratedColumn<bool> get remindersEnabled => $composableBuilder(
+    column: $table.remindersEnabled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get reminderMinutesFromMidnight => $composableBuilder(
+    column: $table.reminderMinutesFromMidnight,
     builder: (column) => column,
   );
 }
@@ -4016,6 +4241,9 @@ class $$RegimenSettingsTableTableTableManager
                 Value<AdministrationRoute> preferredRoute =
                     const Value.absent(),
                 Value<bool> stealthMode = const Value.absent(),
+                Value<AppThemePreference> themeMode = const Value.absent(),
+                Value<bool> remindersEnabled = const Value.absent(),
+                Value<int> reminderMinutesFromMidnight = const Value.absent(),
               }) => RegimenSettingsTableCompanion(
                 id: id,
                 displayUnit: displayUnit,
@@ -4025,6 +4253,9 @@ class $$RegimenSettingsTableTableTableManager
                 baselinePgMl: baselinePgMl,
                 preferredRoute: preferredRoute,
                 stealthMode: stealthMode,
+                themeMode: themeMode,
+                remindersEnabled: remindersEnabled,
+                reminderMinutesFromMidnight: reminderMinutesFromMidnight,
               ),
           createCompanionCallback:
               ({
@@ -4037,6 +4268,9 @@ class $$RegimenSettingsTableTableTableManager
                 Value<AdministrationRoute> preferredRoute =
                     const Value.absent(),
                 Value<bool> stealthMode = const Value.absent(),
+                Value<AppThemePreference> themeMode = const Value.absent(),
+                Value<bool> remindersEnabled = const Value.absent(),
+                Value<int> reminderMinutesFromMidnight = const Value.absent(),
               }) => RegimenSettingsTableCompanion.insert(
                 id: id,
                 displayUnit: displayUnit,
@@ -4046,6 +4280,9 @@ class $$RegimenSettingsTableTableTableManager
                 baselinePgMl: baselinePgMl,
                 preferredRoute: preferredRoute,
                 stealthMode: stealthMode,
+                themeMode: themeMode,
+                remindersEnabled: remindersEnabled,
+                reminderMinutesFromMidnight: reminderMinutesFromMidnight,
               ),
           withReferenceMapper: (p0) => p0
               .map(

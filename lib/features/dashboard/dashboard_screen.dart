@@ -6,6 +6,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:pinpoint/core/theme/stealth_copy.dart';
+import 'package:pinpoint/features/check_ins/widgets/today_check_in_card.dart';
 
 import 'dashboard_view_model.dart';
 import 'widgets/active_vial_card.dart';
@@ -36,7 +37,7 @@ class DashboardScreen extends StatelessWidget {
         final displayCurrent = state.toDisplayUnit(projection.currentPgMl);
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
           children: [
             HeroLevelCard(
               projection: projection,
@@ -52,7 +53,10 @@ class DashboardScreen extends StatelessWidget {
               onRangeSelected: viewModel.selectRange,
               displayUnit: state.displayUnit,
               copy: copy,
+              labResults: state.windowLabs,
             ),
+            const SizedBox(height: 14),
+            TodayCheckInCard(copy: copy),
             if (state.activeVials.isNotEmpty) ...[
               const SizedBox(height: 14),
               ActiveVialCard(activeVials: state.activeVials, copy: copy),

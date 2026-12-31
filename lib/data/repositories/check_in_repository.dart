@@ -103,6 +103,17 @@ class CheckInRepository {
     )..where((t) => t.dateKey.equals(dateKey))).watchSingleOrNull();
   }
 
+  /// Watches all [CheckIn] rows ordered newest-first by default (or
+  /// chronologically when [descending] is `false`).
+  Stream<List<CheckIn>> watchAllCheckIns({bool descending = true}) {
+    return (_db.select(_db.checkIns)..orderBy([
+          (t) => descending
+              ? OrderingTerm.desc(t.dateKey)
+              : OrderingTerm.asc(t.dateKey),
+        ]))
+        .watch();
+  }
+
   /// Watches all [CheckIn] rows within `[startDateKey, endDateKey]` inclusive,
   /// ordered chronologically (`ASC`).
   Stream<List<CheckIn>> watchCheckInsInRange({

@@ -5,13 +5,34 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import 'package:flutter/material.dart';
+import 'package:pinpoint/core/notifications/reminder_service.dart';
+import 'package:pinpoint/core/security/app_lock_service.dart';
 import 'package:pinpoint/data/db/app_database.dart';
 import 'package:pinpoint/data/export/backup_service.dart';
+import 'package:pinpoint/data/models/app_theme_preference.dart';
 import 'package:pinpoint/data/repositories/check_in_repository.dart';
 import 'package:pinpoint/data/repositories/injection_repository.dart';
 import 'package:pinpoint/data/repositories/lab_result_repository.dart';
 import 'package:pinpoint/data/repositories/settings_repository.dart';
 import 'package:pinpoint/data/repositories/vial_repository.dart';
+
+/// Maps persisted [AppThemePreference] values to Flutter [ThemeMode].
+ThemeMode themeModeFromPreference(AppThemePreference preference) {
+  return switch (preference) {
+    AppThemePreference.system => ThemeMode.system,
+    AppThemePreference.light => ThemeMode.light,
+    AppThemePreference.dark => ThemeMode.dark,
+  };
+}
+
+/// Maps Flutter [ThemeMode] values to persisted [AppThemePreference].
+AppThemePreference preferenceFromThemeMode(ThemeMode mode) {
+  return switch (mode) {
+    ThemeMode.system => AppThemePreference.system,
+    ThemeMode.light => AppThemePreference.light,
+    ThemeMode.dark => AppThemePreference.dark,
+  };
+}
 
 /// Signature for retrieving the current wall-clock [DateTime].
 typedef Clock = DateTime Function();
@@ -29,25 +50,49 @@ class AppDependencies {
     required this.settingsRepository,
     required this.backupService,
     required this.themeModeNotifier,
+    required this.reminderService,
+    required this.reminderCoordinator,
+    required this.appLockService,
     Clock? clock,
   }) : clock = clock ?? DateTime.now;
 
-  /// Constructs all repositories around [database].
+  /// Constructs all repositories and local services around [database].
   factory AppDependencies.fromDatabase(
     AppDatabase database, {
     Clock? clock,
     ThemeMode initialThemeMode = ThemeMode.system,
+    ReminderService? reminderService,
+    AppLockService? appLockService,
   }) {
+    final effectiveClock = clock ?? DateTime.now;
+    final injectionRepository = InjectionRepository(database);
+    final vialRepository = VialRepository(database);
+    final labResultRepository = LabResultRepository(database);
+    final checkInRepository = CheckInRepository(database);
+    final settingsRepository = SettingsRepository(database);
+    final backupService = BackupService(database);
+    final effectiveReminderService = reminderService ?? ReminderService();
+    final effectiveAppLockService = appLockService ?? AppLockService();
+    final coordinator = ReminderSyncCoordinator(
+      reminderService: effectiveReminderService,
+      settingsRepository: settingsRepository,
+      injectionRepository: injectionRepository,
+      clock: effectiveClock,
+    );
+
     return AppDependencies(
       database: database,
-      injectionRepository: InjectionRepository(database),
-      vialRepository: VialRepository(database),
-      labResultRepository: LabResultRepository(database),
-      checkInRepository: CheckInRepository(database),
-      settingsRepository: SettingsRepository(database),
-      backupService: BackupService(database),
+      injectionRepository: injectionRepository,
+      vialRepository: vialRepository,
+      labResultRepository: labResultRepository,
+      checkInRepository: checkInRepository,
+      settingsRepository: settingsRepository,
+      backupService: backupService,
       themeModeNotifier: ValueNotifier<ThemeMode>(initialThemeMode),
-      clock: clock,
+      reminderService: effectiveReminderService,
+      reminderCoordinator: coordinator,
+      appLockService: effectiveAppLockService,
+      clock: effectiveClock,
     );
   }
 
@@ -72,18 +117,29 @@ class AppDependencies {
   /// Versioned JSON backup export/import service.
   final BackupService backupService;
 
-  /// Lightweight UI-scoped theme mode notifier (`System`, `Light`, `Dark`).
+  /// Reactive mirror of persisted `regimen_settings.themeMode`.
   final ValueNotifier<ThemeMode> themeModeNotifier;
+
+  /// Offline local shot reminder service.
+  final ReminderService reminderService;
+
+  /// Stream coordinator keeping the pending notification synced with DB edits.
+  final ReminderSyncCoordinator reminderCoordinator;
+
+  /// Device-local biometric/passcode app lock service.
+  final AppLockService appLockService;
 
   /// Injectable time source (`DateTime.now` in production, fixed in tests).
   final Clock clock;
 
   bool _disposed = false;
 
-  /// Releases notifier resources and closes [database].
+  /// Releases notifier resources, stops reminder sync, and closes [database].
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    await reminderCoordinator.dispose();
+    appLockService.dispose();
     themeModeNotifier.dispose();
     await database.close();
   }

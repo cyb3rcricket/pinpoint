@@ -9,12 +9,16 @@ import 'package:pinpoint/core/di/app_scope.dart';
 import 'package:pinpoint/core/theme/stealth_copy.dart';
 import 'package:pinpoint/data/db/app_database.dart';
 
+import 'widgets/app_lock_card.dart';
 import 'widgets/appearance_privacy_card.dart';
+import 'widgets/backup_restore_card.dart';
+import 'widgets/reminders_card.dart';
 import 'widgets/target_regimen_card.dart';
 import 'widgets/vial_inventory_card.dart';
 
 /// Regimen configuration, appearance (`System / Light / Dark`), display unit
-/// (`pg/mL` / `pmol/L`), stealth mode, and multi-dose vial inventory manager.
+/// (`pg/mL` / `pmol/L`), stealth mode, reminders, app lock, vial inventory,
+/// and JSON backup/restore.
 class RegimenScreen extends StatelessWidget {
   /// Creates a [RegimenScreen].
   const RegimenScreen({super.key});
@@ -34,13 +38,19 @@ class RegimenScreen extends StatelessWidget {
         final copy = StealthCopy(stealthMode: settings.stealthMode);
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           children: [
             AppearancePrivacyCard(settings: settings, copy: copy),
             const SizedBox(height: 14),
             TargetRegimenCard(settings: settings, copy: copy),
             const SizedBox(height: 14),
+            RemindersCard(settings: settings, copy: copy),
+            const SizedBox(height: 14),
+            AppLockCard(copy: copy),
+            const SizedBox(height: 14),
             VialInventoryCard(copy: copy),
+            const SizedBox(height: 14),
+            BackupRestoreCard(copy: copy),
           ],
         );
       },

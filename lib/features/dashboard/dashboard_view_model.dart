@@ -13,6 +13,7 @@ import 'package:pinpoint/core/pk/pk_projection.dart';
 import 'package:pinpoint/core/pk/unit_converters.dart';
 import 'package:pinpoint/data/db/app_database.dart';
 import 'package:pinpoint/data/repositories/injection_repository.dart';
+import 'package:pinpoint/data/repositories/lab_result_repository.dart';
 import 'package:pinpoint/data/repositories/settings_repository.dart';
 import 'package:pinpoint/data/repositories/vial_repository.dart';
 
@@ -26,6 +27,7 @@ class DashboardState {
     required this.projection,
     required this.latestInjection,
     required this.activeVials,
+    required this.windowLabs,
   });
 
   /// Whether initial database streams are still resolving.
@@ -45,6 +47,9 @@ class DashboardState {
 
   /// Active vials with cumulative drawn volume and estimated remaining `mL`.
   final List<VialUsage> activeVials;
+
+  /// Blood laboratory results falling inside the active chart window.
+  final List<LabResult> windowLabs;
 
   /// Active display concentration unit (`pg/mL` or `pmol/L`).
   ConcentrationUnit get displayUnit =>
@@ -70,6 +75,7 @@ class DashboardViewModel extends ChangeNotifier {
   DashboardViewModel({
     required this._injectionRepository,
     required this._vialRepository,
+    required this._labResultRepository,
     required this._settingsRepository,
     required this._clock,
     ChartRange initialRange = ChartRange.days14,
@@ -79,12 +85,15 @@ class DashboardViewModel extends ChangeNotifier {
 
   final InjectionRepository _injectionRepository;
   final VialRepository _vialRepository;
+  final LabResultRepository _labResultRepository;
   final SettingsRepository _settingsRepository;
   final Clock _clock;
 
   ChartRange _selectedRange;
   RegimenSettings? _settings;
   List<InjectionEvent>? _windowEvents;
+  List<LabResult> _allWindowLabs = const [];
+  bool _labsLoaded = false;
   Injection? _latestInjection;
   bool _latestLoaded = false;
   List<VialUsage> _activeVials = const [];
@@ -94,6 +103,7 @@ class DashboardViewModel extends ChangeNotifier {
   DateTime? _subscribedAt;
   StreamSubscription<RegimenSettings>? _settingsSub;
   StreamSubscription<List<InjectionEvent>>? _eventsSub;
+  StreamSubscription<List<LabResult>>? _labsSub;
   StreamSubscription<Injection?>? _latestSub;
   StreamSubscription<List<VialUsage>>? _vialsSub;
   Timer? _minuteTicker;
@@ -104,13 +114,27 @@ class DashboardViewModel extends ChangeNotifier {
         _settings == null ||
         _windowEvents == null ||
         !_latestLoaded ||
-        !_vialsLoaded,
+        !_vialsLoaded ||
+        !_labsLoaded,
     selectedRange: _selectedRange,
     settings: _settings,
     projection: _projection,
     latestInjection: _latestInjection,
     activeVials: _activeVials,
+    windowLabs: _filterLabsForProjection(),
   );
+
+  List<LabResult> _filterLabsForProjection() {
+    final proj = _projection;
+    if (proj == null || _allWindowLabs.isEmpty) return const [];
+    final startMs = proj.windowStart.toUtc().millisecondsSinceEpoch;
+    final endMs = proj.windowEnd.toUtc().millisecondsSinceEpoch;
+    return _allWindowLabs
+        .where(
+          (lab) => lab.drawnAtUtcMs >= startMs && lab.drawnAtUtcMs <= endMs,
+        )
+        .toList(growable: false);
+  }
 
   /// Switches the active chart range and refreshes the lookback query window.
   void selectRange(ChartRange range) {
@@ -163,6 +187,7 @@ class DashboardViewModel extends ChangeNotifier {
 
   void _subscribeWindowEvents() {
     _eventsSub?.cancel();
+    _labsSub?.cancel();
     final now = _clock();
     _subscribedAt = now;
     final windowStart = now.subtract(_selectedRange.pastDuration);
@@ -172,6 +197,16 @@ class DashboardViewModel extends ChangeNotifier {
         .listen((events) {
           _windowEvents = events;
           _recomputeProjection();
+          notifyListeners();
+        });
+
+    // Subscribe without a stale upper cap so newly logged labs appear
+    // immediately during long-running sessions.
+    _labsSub = _labResultRepository
+        .watchLabResultsInRange(start: windowStart)
+        .listen((labs) {
+          _allWindowLabs = labs;
+          _labsLoaded = true;
           notifyListeners();
         });
   }
@@ -200,6 +235,7 @@ class DashboardViewModel extends ChangeNotifier {
     _minuteTicker?.cancel();
     _settingsSub?.cancel();
     _eventsSub?.cancel();
+    _labsSub?.cancel();
     _latestSub?.cancel();
     _vialsSub?.cancel();
     super.dispose();

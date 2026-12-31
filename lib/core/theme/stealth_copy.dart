@@ -30,6 +30,9 @@ class StealthCopy {
   /// Navigation label for the Dashboard tab.
   String get dashboardTab => stealthMode ? 'Overview' : 'Dashboard';
 
+  /// Navigation label for the Labs tab.
+  String get labsTab => stealthMode ? 'Metrics' : 'Labs';
+
   /// Navigation label for the History tab.
   String get historyTab => stealthMode ? 'Entries' : 'History';
 
@@ -38,6 +41,9 @@ class StealthCopy {
 
   /// Primary FloatingActionButton label.
   String get logActionLabel => stealthMode ? 'Log Entry' : 'Log Shot';
+
+  /// Contextual FloatingActionButton label when on the Labs tab.
+  String get logLabActionLabel => stealthMode ? 'Log Metric' : 'Log Lab';
 
   /// Title for the modal logging bottom sheet.
   String logSheetTitle({required bool isEditing}) {
@@ -52,7 +58,7 @@ class StealthCopy {
       stealthMode ? 'Current Index' : 'Estimated Estradiol (E2)';
 
   /// Label for the next scheduled shot countdown.
-  String get nextShotLabel => stealthMode ? 'Next Check-In' : 'Next Shot';
+  String get nextShotLabel => stealthMode ? 'Next Entry' : 'Next Shot';
 
   /// Empty-history headline for the countdown card.
   String get noShotsHeadline => stealthMode ? 'Preview active' : 'No shots yet';
@@ -306,13 +312,26 @@ class StealthCopy {
     };
   }
 
+  /// Neutral short label for an [EstradiolEster] when [stealthMode] is enabled.
+  String _stealthEsterName(EstradiolEster ester) {
+    return switch (ester) {
+      EstradiolEster.eb => 'Formula A',
+      EstradiolEster.ev => 'Formula B',
+      EstradiolEster.ecOil => 'Formula C',
+      EstradiolEster.ecSuspension => 'Formula D',
+      EstradiolEster.een => 'Formula E',
+      EstradiolEster.eun => 'Formula F',
+    };
+  }
+
   /// Formats an [EstradiolEster] name respecting [stealthMode].
   String esterLabel(EstradiolEster ester) => stealthMode
-      ? ester.shortName
+      ? _stealthEsterName(ester)
       : '${ester.shortName} · ${ester.displayName}';
 
   /// Compact badge label for [EstradiolEster].
-  String esterShortLabel(EstradiolEster ester) => ester.shortName;
+  String esterShortLabel(EstradiolEster ester) =>
+      stealthMode ? _stealthEsterName(ester) : ester.shortName;
 
   /// Human-readable label for a [PkTrend].
   String trendLabel(PkTrend trend) {
@@ -323,4 +342,109 @@ class StealthCopy {
       PkTrend.baseline => 'Baseline',
     };
   }
+
+  // --- Phase 4: Labs, Check-Ins, Backup, Reminders & App Lock ---
+
+  /// Empty-state title on the Labs screen.
+  String get labsEmptyTitle =>
+      stealthMode ? 'No metrics recorded yet' : 'No blood labs logged yet';
+
+  /// Empty-state body on the Labs screen.
+  String get labsEmptyBody => stealthMode
+      ? 'Log a measurement to compare against your projected trend.'
+      : 'Log lab results to overlay measured points on your curve and compare against the model.';
+
+  /// Title for the log/edit lab bottom sheet.
+  String logLabSheetTitle({required bool isEditing}) {
+    if (stealthMode) {
+      return isEditing ? 'Edit Metric' : 'Log Metric';
+    }
+    return isEditing ? 'Edit Lab Result' : 'Log Lab Result';
+  }
+
+  /// Primary measured estradiol field label.
+  String get primaryLabFieldLabel =>
+      stealthMode ? 'Primary Value' : 'Estradiol (E2)';
+
+  /// Optional secondary testosterone field label.
+  String get secondaryLabFieldLabel =>
+      stealthMode ? 'Secondary Value (optional)' : 'Testosterone (optional)';
+
+  /// Secondary measurement unit suffix.
+  String get secondaryLabUnitSuffix => stealthMode ? 'sec' : 'ng/dL';
+
+  /// Toggle label indicating a trough blood draw.
+  String get troughDrawLabel =>
+      stealthMode ? 'Baseline measurement' : 'Trough draw (pre-dose)';
+
+  /// Short badge for a trough lab reading.
+  String get troughBadgeLabel => stealthMode ? 'Baseline' : 'Trough';
+
+  /// Short badge for a non-trough lab reading.
+  String get nonTroughBadgeLabel => stealthMode ? 'Mid-cycle' : 'Non-trough';
+
+  /// Label accompanying the signed percentage delta vs. PK model.
+  String get actualVsModelLabel => stealthMode ? 'vs. Trend' : 'vs. Model';
+
+  /// Chart legend label for filled trough lab dots.
+  String get chartLabLegendTrough =>
+      stealthMode ? 'Baseline metric' : 'Trough lab';
+
+  /// Chart legend label for outlined non-trough lab dots.
+  String get chartLabLegendNonTrough => stealthMode ? 'Metric' : 'Lab';
+
+  /// Title for the delete lab confirmation dialog.
+  String get deleteLabTitle =>
+      stealthMode ? 'Delete metric?' : 'Delete lab result?';
+
+  /// Body for the delete lab confirmation dialog.
+  String deleteLabBody(String formattedValue, String formattedDate) =>
+      stealthMode
+      ? 'Remove $formattedValue ($formattedDate)?'
+      : 'Remove lab result $formattedValue ($formattedDate)?';
+
+  /// Label for the Dashboard daily check-in card.
+  String get todayCheckInTitle => "Today's Check-In";
+
+  /// Segmented toggle label for entries/shots in History.
+  String get historyShotsSegment => stealthMode ? 'Entries' : 'Shots';
+
+  /// Segmented toggle label for check-ins in History.
+  String get historyCheckInsSegment => 'Check-Ins';
+
+  /// Mood rating label in CheckInSheet.
+  String get checkInMoodLabel => 'Mood';
+
+  /// Energy rating label in CheckInSheet.
+  String get checkInEnergyLabel => 'Energy';
+
+  /// Tags label in CheckInSheet.
+  String get checkInTagsLabel => 'Tags';
+
+  /// Backup & Restore card title in Regimen.
+  String get backupSectionTitle => 'Backup & Restore';
+
+  /// Backup & Restore card description (free of medical terms in stealth mode).
+  String get backupSectionSubtitle => stealthMode
+      ? 'Export or restore all local records as a versioned JSON file.'
+      : 'Export or restore injections, vials, labs, and check-ins as a local JSON file.';
+
+  /// Reminders card title in Regimen.
+  String get remindersSectionTitle =>
+      stealthMode ? 'Schedule Reminders' : 'Shot Reminders';
+
+  /// Reminders switch subtitle in Regimen.
+  String get remindersToggleSubtitle => stealthMode
+      ? 'Send a discreet local reminder when the next entry is due.'
+      : 'Send an offline local notification when your next shot is due.';
+
+  /// App Lock card title in Regimen.
+  String get appLockSectionTitle => 'App Lock';
+
+  /// Save button label for numeric target regimen / schedule defaults.
+  String get saveRegimenButtonLabel =>
+      stealthMode ? 'Save Schedule' : 'Save Regimen';
+
+  /// Direct action label to open the daily check-in sheet.
+  String get logCheckInActionLabel => 'Log Check-In';
 }

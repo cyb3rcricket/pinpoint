@@ -11,6 +11,7 @@ import 'package:pinpoint/core/pk/pk_projection.dart';
 import 'package:pinpoint/data/db/app_database.dart';
 import 'package:pinpoint/data/models/administration_route.dart';
 import 'package:pinpoint/data/repositories/injection_repository.dart';
+import 'package:pinpoint/data/repositories/lab_result_repository.dart';
 import 'package:pinpoint/data/repositories/settings_repository.dart';
 import 'package:pinpoint/data/repositories/vial_repository.dart';
 import 'package:pinpoint/features/dashboard/dashboard_view_model.dart';
@@ -18,17 +19,19 @@ import 'package:pinpoint/features/dashboard/dashboard_view_model.dart';
 void main() {
   group('DashboardViewModel — Ticker, range switching & long-uptime sync', () {
     testWidgets(
-      'advances projection on minute ticks, switches range, and sees shots logged days later',
+      'advances projection on minute ticks, switches range, and sees shots and labs logged days later',
       (WidgetTester tester) async {
         var fakeNow = DateTime.utc(2026, 6, 1, 12, 0);
         final db = AppDatabase.forTesting(NativeDatabase.memory());
         final injectionRepo = InjectionRepository(db);
         final vialRepo = VialRepository(db);
+        final labRepo = LabResultRepository(db);
         final settingsRepo = SettingsRepository(db);
 
         final vm = DashboardViewModel(
           injectionRepository: injectionRepo,
           vialRepository: vialRepo,
+          labResultRepository: labRepo,
           settingsRepository: settingsRepo,
           clock: () => fakeNow,
           initialRange: ChartRange.days7, // initial futureDuration = 3d
@@ -67,12 +70,19 @@ void main() {
             doseMg: 6.0,
             route: AdministrationRoute.subq,
           );
+          await labRepo.logLabResult(
+            drawnAt: newShotTime.add(const Duration(hours: 6)),
+            estradiolPgMl: 275.0,
+            isTroughDraw: true,
+          );
           await tester.pump(const Duration(minutes: 1));
           await tester.pump(const Duration(milliseconds: 50));
 
           final proj = vm.state.projection!;
           expect(proj.isSteadyStatePreview, isFalse);
           expect(proj.loggedInWindow.length, equals(1));
+          expect(vm.state.windowLabs.length, equals(1));
+          expect(vm.state.windowLabs.single.estradiolPgMl, equals(275.0));
           expect(
             proj.currentPgMl,
             closeTo(

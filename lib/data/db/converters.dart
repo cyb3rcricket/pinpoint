@@ -11,6 +11,7 @@ import 'package:pinpoint/core/pk/pk_model.dart';
 import 'package:pinpoint/core/pk/unit_converters.dart';
 
 import '../models/administration_route.dart';
+import '../models/app_theme_preference.dart';
 import '../models/injection_site.dart';
 
 /// Resolves an [EstradiolEster] from its canonical serialized [code] (`'eb'`,
@@ -76,6 +77,20 @@ class InjectionSiteConverter extends TypeConverter<InjectionSite, String> {
 
   @override
   String toSql(InjectionSite value) => value.code;
+}
+
+/// Maps [AppThemePreference] values to and from their string codes in SQLite.
+class AppThemePreferenceConverter
+    extends TypeConverter<AppThemePreference, String> {
+  /// Creates a const [AppThemePreferenceConverter].
+  const AppThemePreferenceConverter();
+
+  @override
+  AppThemePreference fromSql(String fromDb) =>
+      AppThemePreference.fromCode(fromDb);
+
+  @override
+  String toSql(AppThemePreference value) => value.code;
 }
 
 /// Maps [ConcentrationUnit] values to and from their unit symbols in SQLite.

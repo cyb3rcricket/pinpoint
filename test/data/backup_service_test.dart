@@ -14,6 +14,7 @@ import 'package:pinpoint/core/pk/unit_converters.dart';
 import 'package:pinpoint/data/db/app_database.dart';
 import 'package:pinpoint/data/export/backup_service.dart';
 import 'package:pinpoint/data/models/administration_route.dart';
+import 'package:pinpoint/data/models/app_theme_preference.dart';
 import 'package:pinpoint/data/models/injection_site.dart';
 import 'package:pinpoint/data/repositories/check_in_repository.dart';
 import 'package:pinpoint/data/repositories/injection_repository.dart';
@@ -22,7 +23,7 @@ import 'package:pinpoint/data/repositories/settings_repository.dart';
 import 'package:pinpoint/data/repositories/vial_repository.dart';
 
 void main() {
-  group('BackupService — Schema v1 JSON export & atomic restore', () {
+  group('BackupService — Schema v2 JSON export, v1 upgrade & atomic restore', () {
     late AppDatabase sourceDb;
     late AppDatabase targetDb;
 
@@ -53,6 +54,9 @@ void main() {
           baselinePgMl: 16.5,
           preferredRoute: AdministrationRoute.im,
           stealthMode: true,
+          themeMode: AppThemePreference.dark,
+          remindersEnabled: true,
+          reminderMinutesFromMidnight: 630,
         );
 
         final vial1Id = await sourceVials.createVial(
@@ -136,11 +140,25 @@ void main() {
         final rawMap =
             jsonDecode(await backupFile.readAsString()) as Map<String, Object?>;
         expect(rawMap['app'], equals('fun.tommi.pinpoint'));
-        expect(rawMap['schemaVersion'], equals(1));
+        expect(rawMap['schemaVersion'], equals(2));
         expect(
           rawMap['exportedAtUtcMs'],
           equals(exportTime.millisecondsSinceEpoch),
         );
+        // Device-local app lock must never be included in JSON backups.
+        final exportedSettings =
+            (rawMap['data']! as Map<String, Object?>)['regimenSettings']!
+                as Map<String, Object?>;
+        expect(exportedSettings.containsKey('appLockEnabled'), isFalse);
+
+        final preview = BackupService(
+          targetDb,
+        ).inspectBackupJson(await backupFile.readAsString());
+        expect(preview.schemaVersion, equals(2));
+        expect(preview.vialsCount, equals(2));
+        expect(preview.injectionsCount, equals(2));
+        expect(preview.labResultsCount, equals(2));
+        expect(preview.checkInsCount, equals(2));
 
         final summary = await BackupService(
           targetDb,
@@ -161,6 +179,9 @@ void main() {
         expect(restoredSettings.baselinePgMl, equals(16.5));
         expect(restoredSettings.preferredRoute, equals(AdministrationRoute.im));
         expect(restoredSettings.stealthMode, isTrue);
+        expect(restoredSettings.themeMode, equals(AppThemePreference.dark));
+        expect(restoredSettings.remindersEnabled, isTrue);
+        expect(restoredSettings.reminderMinutesFromMidnight, equals(630));
 
         final restoredVials = await VialRepository(targetDb).getAllVials();
         expect(
@@ -192,6 +213,49 @@ void main() {
         ).getCheckInForDate('2026-03-04');
         expect(restoredCheckIn, isNotNull);
         expect(restoredCheckIn!.tagsJson, equals(['steady', 'focused']));
+      },
+    );
+
+    test(
+      'accepts and upgrades frozen schemaVersion 1 backup JSON with v2 defaults',
+      () async {
+        final v1Json = jsonEncode(<String, Object?>{
+          'app': BackupService.appIdentifier,
+          'schemaVersion': 1,
+          'exportedAtUtcMs': DateTime.utc(
+            2026,
+            2,
+            1,
+            12,
+          ).millisecondsSinceEpoch,
+          'data': <String, Object?>{
+            'regimenSettings': <String, Object?>{
+              'displayUnit': 'pg/mL',
+              'defaultEster': 'ev',
+              'defaultDoseMg': 4.0,
+              'intervalDays': 5.0,
+              'baselinePgMl': 10.0,
+              'preferredRoute': 'subq',
+              'stealthMode': false,
+            },
+            'vials': <Object?>[],
+            'injections': <Object?>[],
+            'labResults': <Object?>[],
+            'checkIns': <Object?>[],
+          },
+        });
+
+        final backupService = BackupService(targetDb);
+        final preview = backupService.inspectBackupJson(v1Json);
+        expect(preview.schemaVersion, equals(1));
+
+        await backupService.importFromJsonString(v1Json);
+        final settings = await SettingsRepository(targetDb).getSettings();
+        expect(settings.defaultEster, equals(EstradiolEster.ev));
+        expect(settings.defaultDoseMg, equals(4.0));
+        expect(settings.themeMode, equals(AppThemePreference.system));
+        expect(settings.remindersEnabled, isFalse);
+        expect(settings.reminderMinutesFromMidnight, equals(540));
       },
     );
 
@@ -235,7 +299,24 @@ void main() {
           // 3. Missing app identifier
           encodeModified((r) => r.remove('app')),
           // 4. Unsupported schema version
-          encodeModified((r) => r['schemaVersion'] = 2),
+          encodeModified((r) => r['schemaVersion'] = 3),
+          // 5. Invalid v2 themeMode
+          encodeModified((r) {
+            final data = r['data']! as Map<String, Object?>;
+            final s = data['regimenSettings']! as Map<String, Object?>;
+            s['themeMode'] = 'neon_pink';
+          }),
+          // 6. Out-of-range reminderMinutesFromMidnight (< 0 and > 1439)
+          encodeModified((r) {
+            final data = r['data']! as Map<String, Object?>;
+            final s = data['regimenSettings']! as Map<String, Object?>;
+            s['reminderMinutesFromMidnight'] = -1;
+          }),
+          encodeModified((r) {
+            final data = r['data']! as Map<String, Object?>;
+            final s = data['regimenSettings']! as Map<String, Object?>;
+            s['reminderMinutesFromMidnight'] = 1440;
+          }),
           // 3. Zero doseMg (must enforce doseMg > 0)
           encodeModified((r) {
             final data = r['data']! as Map<String, Object?>;
@@ -273,6 +354,52 @@ void main() {
                 'notes': '',
               },
             ];
+          }),
+          // 8. Out-of-range timestampUtcMs (> 8640000000000000)
+          encodeModified((r) {
+            final data = r['data']! as Map<String, Object?>;
+            final injs = data['injections']! as List<Object?>;
+            (injs.first! as Map<String, Object?>)['timestampUtcMs'] =
+                8640000000000001;
+          }),
+          // 9. Out-of-range createdAtUtcMs (< -8640000000000000)
+          encodeModified((r) {
+            final data = r['data']! as Map<String, Object?>;
+            final injs = data['injections']! as List<Object?>;
+            (injs.first! as Map<String, Object?>)['createdAtUtcMs'] =
+                -8640000000000001;
+          }),
+          // 10. Out-of-range openedAtUtcMs
+          encodeModified((r) {
+            final data = r['data']! as Map<String, Object?>;
+            final vials = data['vials']! as List<Object?>;
+            (vials.first! as Map<String, Object?>)['openedAtUtcMs'] =
+                8640000000000001;
+          }),
+          // 11. Out-of-range drawnAtUtcMs
+          encodeModified((r) {
+            final data = r['data']! as Map<String, Object?>;
+            data['labResults'] = <Object?>[
+              <String, Object?>{
+                'id': 1,
+                'drawnAtUtcMs': 8640000000000001,
+                'estradiolPgMl': 200.0,
+                'testosteroneNgDl': null,
+                'isTroughDraw': true,
+                'notes': '',
+              },
+            ];
+          }),
+          // 12. Extreme intervalDays (1e12 and < 0.25)
+          encodeModified((r) {
+            final data = r['data']! as Map<String, Object?>;
+            final s = data['regimenSettings']! as Map<String, Object?>;
+            s['intervalDays'] = 1e12;
+          }),
+          encodeModified((r) {
+            final data = r['data']! as Map<String, Object?>;
+            final s = data['regimenSettings']! as Map<String, Object?>;
+            s['intervalDays'] = 0.1;
           }),
         ];
 

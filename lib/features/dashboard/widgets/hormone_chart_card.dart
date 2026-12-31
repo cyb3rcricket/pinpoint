@@ -13,10 +13,12 @@ import 'package:pinpoint/core/pk/pk_projection.dart';
 import 'package:pinpoint/core/pk/unit_converters.dart';
 import 'package:pinpoint/core/theme/app_theme.dart';
 import 'package:pinpoint/core/theme/stealth_copy.dart';
+import 'package:pinpoint/data/db/app_database.dart';
 
 /// Interactive `fl_chart` card rendering the solid historical estradiol curve,
-/// dashed future projection, vertical `Now` reference line, range selector
-/// chips (`7D`, `14D`, `30D`, `90D`), and seam-deduplicated touch tooltips.
+/// dashed future projection, optional blood lab scatter overlay, vertical `Now`
+/// reference line, range selector chips (`7D`, `14D`, `30D`, `90D`), and
+/// seam-deduplicated touch tooltips.
 class HormoneChartCard extends StatelessWidget {
   /// Creates a [HormoneChartCard].
   const HormoneChartCard({
@@ -26,6 +28,7 @@ class HormoneChartCard extends StatelessWidget {
     required this.onRangeSelected,
     required this.displayUnit,
     required this.copy,
+    this.labResults = const [],
   });
 
   /// Historical and projected curve payload.
@@ -43,9 +46,14 @@ class HormoneChartCard extends StatelessWidget {
   /// Normal vs. stealth label resolver.
   final StealthCopy copy;
 
+  /// Optional in-window blood lab results overlaid as scatter dots (`barIndex == 2`).
+  final List<LabResult> labResults;
+
   /// Builds `LineTooltipItem?` entries matching [touchedSpots] length while
   /// returning `null` for duplicate X coordinates at the shared `(now, current)`
-  /// seam between solid history and dashed projection.
+  /// seam between solid history (`barIndex == 0`) and dashed projection
+  /// (`barIndex == 1`). Lab overlay points (`barIndex == 2`) are never dropped
+  /// by curve seam deduplication.
   static List<LineTooltipItem?> buildDeduplicatedTooltipItems({
     required List<LineBarSpot> touchedSpots,
     required PkProjectionResult projection,
@@ -53,16 +61,57 @@ class HormoneChartCard extends StatelessWidget {
     required StealthCopy copy,
     required TextStyle primaryStyle,
     required TextStyle secondaryStyle,
+    List<LabResult> labResults = const [],
   }) {
-    final seenXBuckets = <int>{};
-    final unitLabel = copy.stealthMode ? 'idx' : displayUnit.symbol;
+    final seenCurveXBuckets = <int>{};
+    final unitLabel = copy.concentrationUnitSymbol(displayUnit);
 
     return touchedSpots
         .map((spot) {
+          if (spot.barIndex == 2) {
+            final lab =
+                (spot.spotIndex >= 0 && spot.spotIndex < labResults.length)
+                ? labResults[spot.spotIndex]
+                : null;
+            final sampleTime = lab != null
+                ? DateTime.fromMillisecondsSinceEpoch(
+                    lab.drawnAtUtcMs,
+                    isUtc: true,
+                  ).toLocal()
+                : projection.windowStart
+                      .toUtc()
+                      .add(
+                        Duration(
+                          microseconds: (spot.x * Duration.microsecondsPerDay)
+                              .round(),
+                        ),
+                      )
+                      .toLocal();
+            final drawTag = lab == null
+                ? copy.chartLabLegendNonTrough
+                : (lab.isTroughDraw
+                      ? copy.troughBadgeLabel
+                      : copy.nonTroughBadgeLabel);
+            final formattedTime = DateFormat(
+              'MMM d, h:mm a',
+            ).format(sampleTime);
+            final formattedVal = NumberFormat('#,##0').format(spot.y.round());
+            return LineTooltipItem(
+              '$formattedVal $unitLabel\n',
+              primaryStyle,
+              children: [
+                TextSpan(
+                  text: '$formattedTime · $drawTag',
+                  style: secondaryStyle,
+                ),
+              ],
+            );
+          }
+
           // Bucket X to ~0.86 seconds (1e-5 days) so the shared seam spot at `now`
           // never produces two identical tooltip lines.
           final bucket = (spot.x * 100000).round();
-          if (!seenXBuckets.add(bucket)) {
+          if (!seenCurveXBuckets.add(bucket)) {
             return null;
           }
 
@@ -114,11 +163,28 @@ class HormoneChartCard extends StatelessWidget {
         .map((p) => FlSpot(p.daysFromStart, toDisplay(p.concentrationPgMl)))
         .toList(growable: false);
 
+    final labSpots = labResults
+        .map(
+          (lab) => FlSpot(
+            _daysFromWindowStart(
+              DateTime.fromMillisecondsSinceEpoch(
+                lab.drawnAtUtcMs,
+                isUtc: true,
+              ),
+            ),
+            toDisplay(lab.estradiolPgMl),
+          ),
+        )
+        .toList(growable: false);
+
     var peakY = 0.0;
     for (final s in historicalSpots) {
       if (s.y > peakY) peakY = s.y;
     }
     for (final s in projectedSpots) {
+      if (s.y > peakY) peakY = s.y;
+    }
+    for (final s in labSpots) {
       if (s.y > peakY) peakY = s.y;
     }
 
@@ -353,6 +419,7 @@ class HormoneChartCard extends StatelessWidget {
                         projection: projection,
                         displayUnit: displayUnit,
                         copy: copy,
+                        labResults: labResults,
                         primaryStyle: AppTheme.tabular(
                           theme.textTheme.labelLarge?.copyWith(
                             color: scheme.onSurface,
@@ -410,13 +477,38 @@ class HormoneChartCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (labSpots.isNotEmpty)
+                      LineChartBarData(
+                        spots: labSpots,
+                        isCurved: false,
+                        barWidth: 0,
+                        color: Colors.transparent,
+                        dotData: FlDotData(
+                          show: true,
+                          getDotPainter: (spot, percent, barData, index) {
+                            final isTrough =
+                                index < labResults.length &&
+                                labResults[index].isTroughDraw;
+                            return FlDotCirclePainter(
+                              radius: 5.5,
+                              color: isTrough
+                                  ? scheme.tertiary
+                                  : scheme.surfaceContainerLow,
+                              strokeWidth: 2.4,
+                              strokeColor: scheme.tertiary,
+                            );
+                          },
+                        ),
+                      ),
                   ],
                 ),
                 duration: const Duration(milliseconds: 180),
               ),
             ),
             const SizedBox(height: 12),
-            Row(
+            Wrap(
+              spacing: 16,
+              runSpacing: 6,
               children: [
                 _LegendSwatch(
                   color: scheme.primary,
@@ -425,12 +517,23 @@ class HormoneChartCard extends StatelessWidget {
                       ? 'Past cycle'
                       : 'History',
                 ),
-                const SizedBox(width: 16),
                 _LegendSwatch(
                   color: scheme.secondary,
                   dashed: true,
                   label: 'Projected',
                 ),
+                if (labResults.any((l) => l.isTroughDraw))
+                  _LegendDot(
+                    color: scheme.tertiary,
+                    filled: true,
+                    label: copy.chartLabLegendTrough,
+                  ),
+                if (labResults.any((l) => !l.isTroughDraw))
+                  _LegendDot(
+                    color: scheme.tertiary,
+                    filled: false,
+                    label: copy.chartLabLegendNonTrough,
+                  ),
               ],
             ),
             const SizedBox(height: 10),
@@ -616,4 +719,42 @@ class _SwatchLinePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _SwatchLinePainter oldDelegate) =>
       oldDelegate.color != color || oldDelegate.dashed != dashed;
+}
+
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({
+    required this.color,
+    required this.filled,
+    required this.label,
+  });
+
+  final Color color;
+  final bool filled;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: filled ? color : Colors.transparent,
+            border: Border.all(color: color, width: 2.0),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
 }

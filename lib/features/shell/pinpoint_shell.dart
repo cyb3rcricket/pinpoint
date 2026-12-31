@@ -11,11 +11,13 @@ import 'package:pinpoint/data/db/app_database.dart';
 import 'package:pinpoint/features/dashboard/dashboard_screen.dart';
 import 'package:pinpoint/features/dashboard/dashboard_view_model.dart';
 import 'package:pinpoint/features/history/history_screen.dart';
+import 'package:pinpoint/features/labs/labs_screen.dart';
+import 'package:pinpoint/features/labs/log_lab_sheet.dart';
 import 'package:pinpoint/features/log_shot/log_shot_sheet.dart';
 import 'package:pinpoint/features/regimen/regimen_screen.dart';
 
-/// Root adaptive 3-tab shell (`Dashboard`, `History`, `Regimen`) with a
-/// prominent `+ Log Shot` FloatingActionButton.
+/// Root adaptive 4-tab shell (`Dashboard`, `Labs`, `History`, `Regimen`) with
+/// a contextual FloatingActionButton (`+ Log Shot` / `+ Log Lab`).
 ///
 /// Switches smoothly between a bottom [NavigationBar] on mobile/compact widths
 /// (`<= 680px`) and a side [NavigationRail] + centered max-width content canvas
@@ -42,6 +44,7 @@ class _PinpointShellState extends State<PinpointShell> {
       _dashboardViewModel = DashboardViewModel(
         injectionRepository: deps.injectionRepository,
         vialRepository: deps.vialRepository,
+        labResultRepository: deps.labResultRepository,
         settingsRepository: deps.settingsRepository,
         clock: deps.clock,
       );
@@ -58,6 +61,10 @@ class _PinpointShellState extends State<PinpointShell> {
     await LogShotSheet.show(context);
   }
 
+  Future<void> _openLogLab() async {
+    await LogLabSheet.show(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final deps = AppScope.of(context);
@@ -72,19 +79,24 @@ class _PinpointShellState extends State<PinpointShell> {
 
         final tabs = <Widget>[
           DashboardScreen(viewModel: _dashboardViewModel!),
+          LabsScreen(copy: copy),
           HistoryScreen(copy: copy, onLogShotRequested: _openLogShot),
           const RegimenScreen(),
         ];
 
-        final fab = FloatingActionButton.extended(
-          key: const Key('log_shot_fab'),
-          onPressed: _openLogShot,
-          icon: const Icon(Icons.add_rounded),
-          label: Text(
-            copy.logActionLabel,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-        );
+        final isLabsTab = _selectedIndex == 1;
+        final isRegimenTab = _selectedIndex == 3;
+        final Widget? fab = isRegimenTab
+            ? null
+            : FloatingActionButton.extended(
+                key: Key(isLabsTab ? 'log_lab_fab' : 'log_shot_fab'),
+                onPressed: isLabsTab ? _openLogLab : _openLogShot,
+                icon: const Icon(Icons.add_rounded),
+                label: Text(
+                  isLabsTab ? copy.logLabActionLabel : copy.logActionLabel,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              );
 
         return LayoutBuilder(
           builder: (context, constraints) {
@@ -132,6 +144,11 @@ class _PinpointShellState extends State<PinpointShell> {
                             icon: const Icon(Icons.insights_outlined),
                             selectedIcon: const Icon(Icons.insights_rounded),
                             label: Text(copy.dashboardTab),
+                          ),
+                          NavigationRailDestination(
+                            icon: const Icon(Icons.science_outlined),
+                            selectedIcon: const Icon(Icons.science_rounded),
+                            label: Text(copy.labsTab),
                           ),
                           NavigationRailDestination(
                             icon: const Icon(Icons.history_rounded),
@@ -209,6 +226,12 @@ class _PinpointShellState extends State<PinpointShell> {
                     icon: const Icon(Icons.insights_outlined),
                     selectedIcon: const Icon(Icons.insights_rounded),
                     label: copy.dashboardTab,
+                  ),
+                  NavigationDestination(
+                    key: const Key('nav_tab_labs'),
+                    icon: const Icon(Icons.science_outlined),
+                    selectedIcon: const Icon(Icons.science_rounded),
+                    label: copy.labsTab,
                   ),
                   NavigationDestination(
                     key: const Key('nav_tab_history'),

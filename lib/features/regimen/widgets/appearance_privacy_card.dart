@@ -78,7 +78,11 @@ class AppearancePrivacyCard extends StatelessWidget {
                     ],
                     selected: {currentMode},
                     onSelectionChanged: (sel) {
-                      deps.themeModeNotifier.value = sel.first;
+                      final next = sel.first;
+                      deps.themeModeNotifier.value = next;
+                      deps.settingsRepository.updateSettings(
+                        themeMode: preferenceFromThemeMode(next),
+                      );
                     },
                   );
                 },
@@ -119,7 +123,7 @@ class AppearancePrivacyCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
-            SwitchListTile.adaptive(
+            SwitchListTile(
               key: const Key('stealth_mode_switch'),
               contentPadding: EdgeInsets.zero,
               title: const Text(

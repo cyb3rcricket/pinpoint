@@ -11,7 +11,9 @@ import 'package:pinpoint/core/pk/pk_model.dart';
 import 'package:pinpoint/core/pk/unit_converters.dart';
 
 import '../models/administration_route.dart';
+import '../models/app_theme_preference.dart';
 import '../models/injection_site.dart';
+import 'app_database.steps.dart';
 import 'converters.dart';
 import 'tables.dart';
 
@@ -41,13 +43,29 @@ class AppDatabase extends _$AppDatabase {
   static const int singletonSettingsId = 1;
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (Migrator m) async {
       await m.createAll();
     },
+    onUpgrade: stepByStep(
+      from1To2: (m, schema) async {
+        await m.addColumn(
+          schema.regimenSettings,
+          schema.regimenSettings.themeMode,
+        );
+        await m.addColumn(
+          schema.regimenSettings,
+          schema.regimenSettings.remindersEnabled,
+        );
+        await m.addColumn(
+          schema.regimenSettings,
+          schema.regimenSettings.reminderMinutesFromMidnight,
+        );
+      },
+    ),
     beforeOpen: (OpeningDetails details) async {
       await customStatement('PRAGMA foreign_keys = ON');
       await ensureDefaultSettings();

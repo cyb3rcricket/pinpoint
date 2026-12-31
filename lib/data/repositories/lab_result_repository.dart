@@ -81,15 +81,29 @@ class LabResultRepository {
         .watch();
   }
 
-  /// Watches lab results drawn within `[start, end]` inclusive, ordered
-  /// chronologically (`ASC`) for overlaying onto the PK chart.
+  /// Watches lab results drawn starting at [start] (and optionally bounded
+  /// above by [end]), ordered chronologically (`ASC`) for overlaying onto the
+  /// PK chart.
   ///
-  /// Throws an [ArgumentError] if [end] is before [start].
+  /// When [end] is omitted, no stale upper cap is applied so newly logged labs
+  /// continue appearing immediately during long-running sessions.
+  ///
+  /// Throws an [ArgumentError] if [end] is non-null and before [start].
   Stream<List<LabResult>> watchLabResultsInRange({
     required DateTime start,
-    required DateTime end,
+    DateTime? end,
   }) {
     final startMs = start.toUtc().millisecondsSinceEpoch;
+    if (end == null) {
+      return (_db.select(_db.labResults)
+            ..where((t) => t.drawnAtUtcMs.isBiggerOrEqualValue(startMs))
+            ..orderBy([
+              (t) => OrderingTerm.asc(t.drawnAtUtcMs),
+              (t) => OrderingTerm.asc(t.id),
+            ]))
+          .watch();
+    }
+
     final endMs = end.toUtc().millisecondsSinceEpoch;
     if (endMs < startMs) {
       throw ArgumentError('End timestamp must not be before start timestamp.');
