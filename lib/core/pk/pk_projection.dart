@@ -320,11 +320,17 @@ final class PkProjection {
         .toList(growable: false);
 
     DateTime? latestPastShot;
+    DateTime? earliestFutureShot;
     for (final event in allLogged) {
       final tUtc = event.timestamp.toUtc();
       if (!tUtc.isAfter(nowUtc)) {
         if (latestPastShot == null || tUtc.isAfter(latestPastShot.toUtc())) {
           latestPastShot = event.timestamp;
+        }
+      } else {
+        if (earliestFutureShot == null ||
+            tUtc.isBefore(earliestFutureShot.toUtc())) {
+          earliestFutureShot = event.timestamp;
         }
       }
     }
@@ -471,6 +477,15 @@ final class PkProjection {
       timeUntilNextShot = Duration(microseconds: remainingMicros);
       isOverdue = remainingMicros <= 0;
       nextProjectedDoseAt = isOverdue ? now : rawNextScheduledAt;
+    } else if (earliestFutureShot != null) {
+      final futureUtc = earliestFutureShot.toUtc();
+      rawNextScheduledAt = earliestFutureShot;
+      timeUntilNextShot = Duration(
+        microseconds:
+            futureUtc.microsecondsSinceEpoch - nowUtc.microsecondsSinceEpoch,
+      );
+      isOverdue = false;
+      nextProjectedDoseAt = earliestFutureShot;
     } else if (virtualFuture.isNotEmpty) {
       nextProjectedDoseAt = virtualFuture.first.timestamp;
     }
@@ -576,7 +591,9 @@ final class PkProjection {
     required double baselinePgMl,
   }) {
     const halfWindow = Duration(hours: 1);
+    const crestHalfWindow = Duration(hours: 3);
     const windowDays = 2.0 / 24.0;
+    const relativePeakSlopePerDay = 0.015;
 
     final cBefore = evalAtUtc(nowUtc.subtract(halfWindow));
     final cAfter = evalAtUtc(nowUtc.add(halfWindow));
@@ -587,8 +604,22 @@ final class PkProjection {
       return (slopePgMlPerDay: slope, trend: PkTrend.baseline);
     }
 
-    final isLocalCrest = currentPgMl >= cBefore && currentPgMl >= cAfter;
-    if (aboveBaseline >= 1.0 && (isLocalCrest || slope.abs() <= 5.0)) {
+    final isStrictCrest = currentPgMl >= cBefore && currentPgMl >= cAfter;
+    final relativeSlope = currentPgMl > 0.0
+        ? slope.abs() / currentPgMl
+        : double.infinity;
+    final bool isNearCrest;
+    if (isStrictCrest) {
+      isNearCrest = true;
+    } else if (relativeSlope < relativePeakSlopePerDay) {
+      final cBeforeWide = evalAtUtc(nowUtc.subtract(crestHalfWindow));
+      final cAfterWide = evalAtUtc(nowUtc.add(crestHalfWindow));
+      isNearCrest = currentPgMl >= cBeforeWide && currentPgMl >= cAfterWide;
+    } else {
+      isNearCrest = false;
+    }
+
+    if (aboveBaseline >= 1.0 && isNearCrest) {
       return (slopePgMlPerDay: slope, trend: PkTrend.peaking);
     }
 

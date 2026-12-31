@@ -1,11 +1,15 @@
 import 'package:pinpoint/core/pk/pk_model.dart';
 import 'package:pinpoint/core/pk/pk_projection.dart';
+import 'package:pinpoint/core/pk/unit_converters.dart';
+import 'package:pinpoint/data/models/administration_route.dart';
+import 'package:pinpoint/data/models/injection_site.dart';
 
 /// Resolves user-facing titles and terminology according to whether
 /// `regimen_settings.stealthMode` is enabled.
 ///
-/// When [stealthMode] is `true`, hormone- and injection-specific headings are
-/// replaced with neutral wellness labels suitable for glances in public.
+/// When [stealthMode] is `true`, hormone- and injection-specific headings,
+/// units, routes, and anatomical zones are replaced with neutral wellness
+/// labels suitable for glances in public.
 class StealthCopy {
   /// Creates a [StealthCopy] helper for [stealthMode].
   const StealthCopy({required this.stealthMode});
@@ -44,6 +48,13 @@ class StealthCopy {
   /// Label for the next scheduled shot countdown.
   String get nextShotLabel => stealthMode ? 'Next Check-In' : 'Next Shot';
 
+  /// Empty-history headline for the countdown card.
+  String get noShotsHeadline => stealthMode ? 'Preview active' : 'No shots yet';
+
+  /// Empty-history subtitle for the countdown card.
+  String get noShotsSubtitle =>
+      stealthMode ? 'Tap + to start' : 'Tap + Log Shot below';
+
   /// Label for the most recently used anatomical site.
   String get lastSiteLabel => stealthMode ? 'Last Zone' : 'Last Site';
 
@@ -64,6 +75,230 @@ class StealthCopy {
 
   /// Heading on the active vial inventory card.
   String get activeVialTitle => stealthMode ? 'Active Supply' : 'Active Vial';
+
+  /// Heading on the vials/supplies section in Regimen.
+  String get suppliesSectionTitle => stealthMode ? 'Supplies' : 'Vials';
+
+  /// Empty-state prompt for the supplies/vials section.
+  String get emptySuppliesMessage => stealthMode
+      ? 'No supplies tracked yet.'
+      : 'No vials added yet. Add a vial to track remaining mL and auto-fill draw volumes.';
+
+  /// Label for the "no vial / custom concentration" dropdown option.
+  String get noSupplyOptionLabel => stealthMode
+      ? 'No supply / Custom ratio'
+      : 'No vial / Custom concentration';
+
+  /// Hint text for the supply/vial label field.
+  String get supplyLabelHint =>
+      stealthMode ? 'e.g., Supply Batch #1' : 'e.g., EEn 40 mg/mL #1';
+
+  /// Validation error when supply/vial label is blank.
+  String get supplyLabelRequiredError => stealthMode
+      ? 'Please enter a label for this supply.'
+      : 'Please enter a label for this vial.';
+
+  /// Confirmation dialog body when deleting a supply/vial.
+  String get deleteSupplyBody => stealthMode
+      ? 'Deleting a supply removes it from inventory while preserving all '
+            'past logged entries and your projected trend.'
+      : 'Deleting a vial removes it from inventory while preserving all '
+            'past logged doses and your historical hormone curve.';
+
+  /// Confirmation button label when deleting a supply/vial.
+  String get deleteSupplyConfirmLabel =>
+      stealthMode ? 'Delete Supply' : 'Delete Vial';
+
+  /// Section label for formulation/ester dropdowns.
+  String get esterFieldLabel => stealthMode ? 'Formulation' : 'Ester';
+
+  /// Section label for default formulation/ester dropdown in Regimen.
+  String get defaultEsterFieldLabel =>
+      stealthMode ? 'Default Formulation' : 'Default Ester';
+
+  /// Section title for target regimen card.
+  String get targetRegimenTitle =>
+      stealthMode ? 'Schedule Defaults' : 'Target Regimen';
+
+  /// Display unit label in Appearance & Privacy.
+  String get displayScaleLabel =>
+      stealthMode ? 'Display Scale' : 'Hormone Display Unit';
+
+  /// Dose field label.
+  String get doseLabel => stealthMode ? 'Amount' : 'Dose';
+
+  /// Default dose field label in Regimen.
+  String get defaultDoseLabel =>
+      stealthMode ? 'Default Amount' : 'Default Dose';
+
+  /// Dose unit suffix (`amt` vs `mg`).
+  String get doseUnitSuffix => stealthMode ? 'amt' : 'mg';
+
+  /// Volume field label.
+  String get volumeLabel => stealthMode ? 'Measure' : 'Volume';
+
+  /// Total volume field label in the supply/vial dialog.
+  String get totalVolumeLabel => stealthMode ? 'Total Capacity' : 'Total Vol';
+
+  /// Volume unit suffix (`vol` vs `mL`).
+  String get volumeUnitSuffix => stealthMode ? 'vol' : 'mL';
+
+  /// Syringe U-100 field label.
+  String get u100Label => stealthMode ? 'Scale' : 'U-100';
+
+  /// Syringe U-100 suffix (`s` vs `u`).
+  String get u100UnitSuffix => stealthMode ? 's' : 'u';
+
+  /// Concentration/strength field label.
+  String get strengthLabel => stealthMode ? 'Ratio' : 'Strength';
+
+  /// Concentration/strength suffix (`ratio` vs `mg/mL`).
+  String get strengthUnitSuffix => stealthMode ? 'ratio' : 'mg/mL';
+
+  /// Baseline field label in Regimen.
+  String get baselineFieldLabel =>
+      stealthMode ? 'Baseline Offset' : 'Endogenous Baseline';
+
+  /// Display concentration unit symbol (`idx` vs `pg/mL` / `pmol/L`).
+  String concentrationUnitSymbol(ConcentrationUnit unit) =>
+      stealthMode ? 'idx' : unit.symbol;
+
+  /// Label for the unit selector segments in Appearance & Privacy.
+  String displayUnitOptionLabel(ConcentrationUnit unit) {
+    if (!stealthMode) return unit.symbol;
+    return switch (unit) {
+      ConcentrationUnit.pgMl => 'Standard',
+      ConcentrationUnit.pmolL => 'SI',
+    };
+  }
+
+  /// Route section label.
+  String get routeLabel => stealthMode ? 'Mode' : 'Route';
+
+  /// Preferred route label in Regimen.
+  String get preferredRouteLabel =>
+      stealthMode ? 'Preferred Mode' : 'Preferred Route';
+
+  /// Administration route label (`Type A`/`Type B` vs `SubQ`/`IM`).
+  String routeShortLabel(AdministrationRoute route) {
+    if (!stealthMode) return route.shortName;
+    return switch (route) {
+      AdministrationRoute.subq => 'Type A',
+      AdministrationRoute.im => 'Type B',
+    };
+  }
+
+  /// Anatomical zone section heading.
+  String get siteSectionLabel =>
+      stealthMode ? 'Rotation Zone' : 'Injection Site';
+
+  /// History empty-state headline.
+  String get emptyHistoryTitle =>
+      stealthMode ? 'No entries recorded yet' : 'No shots logged yet';
+
+  /// History empty-state body.
+  String get emptyHistoryBody => stealthMode
+      ? 'Log your first entry to build your timeline.'
+      : 'Log a shot to build your personal estradiol history.';
+
+  /// History delete dialog title.
+  String get deleteShotTitle =>
+      stealthMode ? 'Delete entry?' : 'Delete logged shot?';
+
+  /// History delete dialog body.
+  String deleteShotBody(String formattedDose, String formattedDate) =>
+      stealthMode
+      ? 'Remove $formattedDose ($formattedDate)? This immediately updates your trend.'
+      : 'Remove $formattedDose ($formattedDate)? This immediately updates your curve.';
+
+  /// Dose validation error in LogShotSheet.
+  String get invalidDoseError => stealthMode
+      ? 'Please enter a valid amount greater than 0.'
+      : 'Please enter a valid dose greater than 0 mg.';
+
+  /// Volume validation error in LogShotSheet.
+  String get invalidVolumeError => stealthMode
+      ? 'Measure must be greater than 0 (or left blank).'
+      : 'Drawn volume must be greater than 0 mL (or left blank).';
+
+  /// Regimen dose/interval validation error.
+  String get invalidRegimenDoseOrIntervalError => stealthMode
+      ? 'Amount and interval must both be greater than 0.'
+      : 'Dose and interval must both be greater than 0.';
+
+  /// Regimen defaults saved snackbar text.
+  String get regimenSavedMessage =>
+      stealthMode ? 'Schedule defaults saved.' : 'Regimen defaults saved.';
+
+  /// Converter sync helper caption.
+  String converterSyncCaption(String formattedStrength) => stealthMode
+      ? 'Synced at $formattedStrength'
+      : 'Synced at $formattedStrength · 100 u = 1.00 mL';
+
+  /// Formats dose (`5 amt` vs `5 mg`).
+  String formatDose(String formattedNumber) =>
+      '$formattedNumber $doseUnitSuffix';
+
+  /// Formats strength (`40 ratio` vs `40 mg/mL`).
+  String formatStrength(String formattedNumber) =>
+      '$formattedNumber $strengthUnitSuffix';
+
+  /// Formats remaining supply volume text.
+  String remainingVolumeText(double remaining, double total) => stealthMode
+      ? '${remaining.toStringAsFixed(2)} / ${total.toStringAsFixed(2)} $volumeUnitSuffix left'
+      : '${remaining.toStringAsFixed(2)} / ${total.toStringAsFixed(2)} mL est. remaining';
+
+  /// Formats drawn supply volume text when total capacity is unset.
+  String drawnVolumeText(double drawn, int count) {
+    final usesLabel = count == 1 ? 'use' : 'uses';
+    return stealthMode
+        ? '${drawn.toStringAsFixed(2)} $volumeUnitSuffix used · $count $usesLabel'
+        : '${drawn.toStringAsFixed(2)} mL drawn across $count $usesLabel';
+  }
+
+  /// Formats an [InjectionSite] for cards and history rows.
+  String siteDisplayName(InjectionSite? site, {bool isEmptyHistory = false}) {
+    if (site == null) {
+      if (isEmptyHistory) return 'None logged yet';
+      return stealthMode ? 'Zone not recorded' : 'Site not recorded';
+    }
+    if (!stealthMode) return site.displayName;
+    return siteChipLabel(site);
+  }
+
+  /// Compact site/zone label for chips and stealth display.
+  String siteChipLabel(InjectionSite site) {
+    if (!stealthMode) {
+      return switch (site) {
+        InjectionSite.leftDeltoid => 'L Arm',
+        InjectionSite.rightDeltoid => 'R Arm',
+        InjectionSite.leftVentrogluteal => 'L Hip',
+        InjectionSite.rightVentrogluteal => 'R Hip',
+        InjectionSite.leftVastusLateralis => 'L Thigh',
+        InjectionSite.rightVastusLateralis => 'R Thigh',
+        InjectionSite.leftAbdomen => 'L Abdomen',
+        InjectionSite.rightAbdomen => 'R Abdomen',
+        InjectionSite.leftGluteSubq => 'L Flank',
+        InjectionSite.rightGluteSubq => 'R Flank',
+        InjectionSite.leftThighSubq => 'L Thigh',
+        InjectionSite.rightThighSubq => 'R Thigh',
+      };
+    }
+    return switch (site) {
+      InjectionSite.leftAbdomen => 'Zone L1',
+      InjectionSite.rightAbdomen => 'Zone R1',
+      InjectionSite.leftThighSubq => 'Zone L2',
+      InjectionSite.rightThighSubq => 'Zone R2',
+      InjectionSite.leftGluteSubq => 'Zone L3',
+      InjectionSite.rightGluteSubq => 'Zone R3',
+      InjectionSite.leftVastusLateralis => 'Zone L1',
+      InjectionSite.rightVastusLateralis => 'Zone R1',
+      InjectionSite.leftVentrogluteal => 'Zone L2',
+      InjectionSite.rightVentrogluteal => 'Zone R2',
+      InjectionSite.leftDeltoid => 'Zone L3',
+      InjectionSite.rightDeltoid => 'Zone R3',
+    };
+  }
 
   /// Formats an [EstradiolEster] name respecting [stealthMode].
   String esterLabel(EstradiolEster ester) => stealthMode

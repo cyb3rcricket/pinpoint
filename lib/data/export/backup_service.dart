@@ -205,6 +205,14 @@ class BackupService {
       throw const BackupFormatException('Backup root must be a JSON object.');
     }
 
+    final app = _requireString(decoded, 'app', 'root');
+    if (app != appIdentifier) {
+      throw BackupFormatException(
+        'Unsupported backup app identifier: "$app" '
+        '(expected "$appIdentifier").',
+      );
+    }
+
     final schemaVersion = _requireInt(decoded, 'schemaVersion', 'root');
     if (schemaVersion != currentSchemaVersion) {
       throw BackupFormatException(

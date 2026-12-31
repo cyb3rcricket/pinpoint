@@ -467,7 +467,7 @@ final class PkModel {
         preDoseTroughPgMl: baselinePgMl,
         peakPgMl: baselinePgMl,
         peakTimeDays: 0.0,
-        averagePgMl: baselinePgMl,
+        averagePgMl: exactAverage,
       );
     }
 
@@ -617,9 +617,12 @@ final class PkModel {
     final k3 = e.k3;
 
     double geomTail(double k) {
-      final expTau = math.exp(-tau * k);
+      final x = tau * k;
+      final expTau = math.exp(-x);
       if (expTau == 0.0) return 0.0;
-      return math.exp(-(t + tau) * k) / (1.0 - expTau);
+      final oneMinusExp = expTau >= 1.0 ? x : (1.0 - expTau);
+      if (oneMinusExp <= 0.0) return 0.0;
+      return math.exp(-(t + tau) * k) / oneMinusExp;
     }
 
     final e1 = geomTail(k1);

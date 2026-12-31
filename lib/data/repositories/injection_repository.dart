@@ -158,12 +158,12 @@ class InjectionRepository {
         .watch();
   }
 
-  /// Watches injections contributing to pharmacokinetic estimates across
-  /// `[windowStart, windowEnd]` by automatically including a [lookback] buffer
-  /// before [windowStart], mapped directly to pure-Dart [InjectionEvent]s.
+  /// Watches injections contributing to pharmacokinetic estimates starting from
+  /// `windowStart - lookback` (and optionally bounded above by [windowEnd]),
+  /// mapped directly to pure-Dart [InjectionEvent]s.
   Stream<List<InjectionEvent>> watchInjectionEventsForPkWindow({
     required DateTime windowStart,
-    required DateTime windowEnd,
+    DateTime? windowEnd,
     Duration lookback = defaultPkLookback,
   }) {
     if (lookback.isNegative) {
@@ -174,10 +174,22 @@ class InjectionRepository {
       );
     }
     final queryStart = windowStart.toUtc().subtract(lookback);
-    return watchInjectionsInRange(
-      start: queryStart,
-      end: windowEnd,
-    ).map((rows) => rows.toInjectionEvents());
+    if (windowEnd != null) {
+      return watchInjectionsInRange(
+        start: queryStart,
+        end: windowEnd,
+      ).map((rows) => rows.toInjectionEvents());
+    }
+
+    final startMs = queryStart.millisecondsSinceEpoch;
+    return (_db.select(_db.injections)
+          ..where((t) => t.timestampUtcMs.isBiggerOrEqualValue(startMs))
+          ..orderBy([
+            (t) => OrderingTerm.asc(t.timestampUtcMs),
+            (t) => OrderingTerm.asc(t.id),
+          ]))
+        .watch()
+        .map((rows) => rows.toInjectionEvents());
   }
 
   /// Watches the single most recent logged [Injection] (or `null` when no
