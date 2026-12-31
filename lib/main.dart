@@ -11,7 +11,7 @@ void main() {
 }
 
 /// Root Material 3 application widget for Pinpoint.
-class PinpointApp extends StatelessWidget {
+class PinpointApp extends StatefulWidget {
   /// Creates the root [PinpointApp] powered by [dependencies].
   const PinpointApp({super.key, required this.dependencies});
 
@@ -19,11 +19,22 @@ class PinpointApp extends StatelessWidget {
   final AppDependencies dependencies;
 
   @override
+  State<PinpointApp> createState() => _PinpointAppState();
+}
+
+class _PinpointAppState extends State<PinpointApp> {
+  @override
+  void dispose() {
+    widget.dependencies.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return AppScope(
-      dependencies: dependencies,
+      dependencies: widget.dependencies,
       child: ValueListenableBuilder<ThemeMode>(
-        valueListenable: dependencies.themeModeNotifier,
+        valueListenable: widget.dependencies.themeModeNotifier,
         builder: (context, themeMode, _) {
           return MaterialApp(
             title: 'Pinpoint',
