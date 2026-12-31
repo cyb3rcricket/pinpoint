@@ -3,8 +3,8 @@ import 'package:pinpoint/core/theme/stealth_copy.dart';
 import 'package:pinpoint/data/models/administration_route.dart';
 import 'package:pinpoint/data/models/injection_site.dart';
 
-/// Normalized `(x, y)` coordinates (`0.0 .. 1.0`) for an anatomical zone on the
-/// body silhouette canvas.
+/// Normalized `(x, y)` coordinates (`0.0 .. 1.0`) for an anatomical zone
+/// inside the centered body silhouette figure rectangle.
 class _ZoneAnchor {
   const _ZoneAnchor({
     required this.site,
@@ -55,31 +55,32 @@ class BodySitePicker extends StatelessWidget {
   /// Normal vs. stealth label resolver.
   final StealthCopy copy;
 
-  // Patient-perspective coordinates (Left side of patient drawn on left half of
-  // schematic with clear "L" and "R" badges so orientation is unambiguous).
+  // Patient-perspective coordinates inside the centered figure rect (Left side
+  // of patient drawn on left half of schematic with clear "LEFT" and "RIGHT"
+  // badges so orientation is unambiguous).
   static const List<_ZoneAnchor> _imAnchors = [
     _ZoneAnchor(
       site: InjectionSite.leftDeltoid,
-      nx: 0.23,
-      ny: 0.21,
+      nx: 0.19,
+      ny: 0.23,
       shortLabel: 'L Arm',
     ),
     _ZoneAnchor(
       site: InjectionSite.rightDeltoid,
-      nx: 0.77,
-      ny: 0.21,
+      nx: 0.81,
+      ny: 0.23,
       shortLabel: 'R Arm',
     ),
     _ZoneAnchor(
       site: InjectionSite.leftVentrogluteal,
-      nx: 0.31,
-      ny: 0.50,
+      nx: 0.30,
+      ny: 0.54,
       shortLabel: 'L Hip',
     ),
     _ZoneAnchor(
       site: InjectionSite.rightVentrogluteal,
-      nx: 0.69,
-      ny: 0.50,
+      nx: 0.70,
+      ny: 0.54,
       shortLabel: 'R Hip',
     ),
     _ZoneAnchor(
@@ -99,52 +100,119 @@ class BodySitePicker extends StatelessWidget {
   static const List<_ZoneAnchor> _subqAnchors = [
     _ZoneAnchor(
       site: InjectionSite.leftAbdomen,
-      nx: 0.40,
+      nx: 0.38,
       ny: 0.40,
       shortLabel: 'L Abdomen',
     ),
     _ZoneAnchor(
       site: InjectionSite.rightAbdomen,
-      nx: 0.60,
+      nx: 0.62,
       ny: 0.40,
       shortLabel: 'R Abdomen',
     ),
     _ZoneAnchor(
       site: InjectionSite.leftGluteSubq,
       nx: 0.28,
-      ny: 0.54,
+      ny: 0.55,
       shortLabel: 'L Flank',
     ),
     _ZoneAnchor(
       site: InjectionSite.rightGluteSubq,
       nx: 0.72,
-      ny: 0.54,
+      ny: 0.55,
       shortLabel: 'R Flank',
     ),
     _ZoneAnchor(
       site: InjectionSite.leftThighSubq,
-      nx: 0.35,
+      nx: 0.34,
       ny: 0.77,
       shortLabel: 'L Thigh',
     ),
     _ZoneAnchor(
       site: InjectionSite.rightThighSubq,
-      nx: 0.65,
+      nx: 0.66,
       ny: 0.77,
       shortLabel: 'R Thigh',
     ),
   ];
 
-  List<_ZoneAnchor> get _activeAnchors =>
+  static List<_ZoneAnchor> _anchorsForRoute(AdministrationRoute route) =>
       route == AdministrationRoute.im ? _imAnchors : _subqAnchors;
+
+  static List<_ZoneAnchor> _stealthOrderedAnchors(AdministrationRoute route) {
+    final anchorBySite = {
+      for (final anchor in _anchorsForRoute(route)) anchor.site: anchor,
+    };
+    final orderedSites = route == AdministrationRoute.im
+        ? const [
+            InjectionSite.leftVastusLateralis,
+            InjectionSite.rightVastusLateralis,
+            InjectionSite.leftVentrogluteal,
+            InjectionSite.rightVentrogluteal,
+            InjectionSite.leftDeltoid,
+            InjectionSite.rightDeltoid,
+          ]
+        : const [
+            InjectionSite.leftAbdomen,
+            InjectionSite.rightAbdomen,
+            InjectionSite.leftThighSubq,
+            InjectionSite.rightThighSubq,
+            InjectionSite.leftGluteSubq,
+            InjectionSite.rightGluteSubq,
+          ];
+    return [for (final site in orderedSites) anchorBySite[site]!];
+  }
+
+  static Rect _resolveFigureRect(Size size) {
+    const targetAspect = 0.88;
+    final availWidth = (size.width - 28).clamp(0.0, double.infinity);
+    final availHeight = (size.height - 16).clamp(0.0, double.infinity);
+    if (availWidth <= 0 || availHeight <= 0) {
+      return Offset.zero & size;
+    }
+
+    double figWidth = availHeight * targetAspect;
+    double figHeight = availHeight;
+    if (figWidth > availWidth) {
+      figWidth = availWidth;
+      figHeight = figWidth / targetAspect;
+    }
+    return Rect.fromCenter(
+      center: Offset(size.width / 2, size.height / 2),
+      width: figWidth,
+      height: figHeight,
+    );
+  }
+
+  static Offset _anchorOffset(_ZoneAnchor anchor, Rect figRect) => Offset(
+    figRect.left + anchor.nx * figRect.width,
+    figRect.top + anchor.ny * figRect.height,
+  );
+
+  /// Computes the exact canvas-space center of [site] for [route] within a
+  /// canvas of [canvasSize], matching [_handleCanvasTap] and painting.
+  @visibleForTesting
+  static Offset anchorPositionForTesting({
+    required AdministrationRoute route,
+    required InjectionSite site,
+    required Size canvasSize,
+  }) {
+    final anchor = _anchorsForRoute(
+      route,
+    ).firstWhere((element) => element.site == site);
+    return _anchorOffset(anchor, _resolveFigureRect(canvasSize));
+  }
+
+  List<_ZoneAnchor> get _activeAnchors => _anchorsForRoute(route);
 
   void _handleCanvasTap(TapUpDetails details, Size size) {
     final tap = details.localPosition;
+    final figRect = _resolveFigureRect(size);
     _ZoneAnchor? closest;
-    var bestDist = 42.0; // generous 42px touch radius
+    var bestDist = 38.0; // generous touch radius around each target ring
 
     for (final anchor in _activeAnchors) {
-      final pt = Offset(anchor.nx * size.width, anchor.ny * size.height);
+      final pt = _anchorOffset(anchor, figRect);
       final dist = (pt - tap).distance;
       if (dist < bestDist) {
         bestDist = dist;
@@ -168,7 +236,7 @@ class BodySitePicker extends StatelessWidget {
       children: [
         if (!copy.stealthMode) ...[
           Container(
-            height: 210,
+            height: 236,
             width: double.infinity,
             decoration: BoxDecoration(
               color: scheme.surfaceContainer,
@@ -188,6 +256,7 @@ class BodySitePicker extends StatelessWidget {
                   child: CustomPaint(
                     size: canvasSize,
                     painter: _BodySilhouettePainter(
+                      route: route,
                       anchors: anchors,
                       selectedSite: selectedSite,
                       previousSite: previousSite,
@@ -204,7 +273,7 @@ class BodySitePicker extends StatelessWidget {
           ),
         ] else
           _StealthZoneGrid(
-            anchors: anchors,
+            anchors: _stealthOrderedAnchors(route),
             selectedSite: selectedSite,
             previousSite: previousSite,
             recommendedSite: recommendedSite,
@@ -212,23 +281,25 @@ class BodySitePicker extends StatelessWidget {
             onSiteChanged: onSiteChanged,
           ),
         const SizedBox(height: 8),
-        Row(
+        Wrap(
+          spacing: 14,
+          runSpacing: 6,
           children: [
             _SiteLegendDot(
               color: scheme.primary,
               filled: true,
               label: 'Selected',
             ),
-            const SizedBox(width: 14),
             _SiteLegendDot(
               color: scheme.secondary,
               filled: false,
+              tintFill: scheme.secondary.withValues(alpha: 0.2),
               label: 'Suggested',
             ),
-            const SizedBox(width: 14),
             _SiteLegendDot(
               color: scheme.outline,
               filled: false,
+              innerDot: true,
               label: 'Previous',
             ),
           ],
@@ -296,8 +367,7 @@ class _StealthZoneGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
 
     return Container(
       key: const Key('stealth_zone_grid'),
@@ -308,80 +378,194 @@ class _StealthZoneGrid extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: scheme.outlineVariant),
       ),
-      child: Column(
-        children: [
-          for (var i = 0; i < anchors.length; i += 2) ...[
-            if (i > 0) const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(child: _buildTile(context, anchors[i])),
-                if (i + 1 < anchors.length) ...[
-                  const SizedBox(width: 8),
-                  Expanded(child: _buildTile(context, anchors[i + 1])),
-                ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final tileWidth = (constraints.maxWidth - 8) / 2;
+          final compactTile = tileWidth < 220;
+
+          bool hasBadge(_ZoneAnchor a) =>
+              a.site == recommendedSite || a.site == previousSite;
+
+          return Column(
+            children: [
+              for (var i = 0; i < anchors.length; i += 2) ...[
+                if (i > 0) const SizedBox(height: 8),
+                Builder(
+                  builder: (context) {
+                    final rowHasBadge =
+                        hasBadge(anchors[i]) ||
+                        (i + 1 < anchors.length && hasBadge(anchors[i + 1]));
+                    final enforceMinHeight = compactTile && rowHasBadge;
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: _buildTile(
+                            context,
+                            anchors[i],
+                            compactTile: compactTile,
+                            enforceBadgeRowMinHeight: enforceMinHeight,
+                          ),
+                        ),
+                        if (i + 1 < anchors.length) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _buildTile(
+                              context,
+                              anchors[i + 1],
+                              compactTile: compactTile,
+                              enforceBadgeRowMinHeight: enforceMinHeight,
+                            ),
+                          ),
+                        ],
+                      ],
+                    );
+                  },
+                ),
               ],
-            ),
-          ],
-        ],
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _buildTile(BuildContext context, _ZoneAnchor anchor) {
+  Widget _buildTile(
+    BuildContext context,
+    _ZoneAnchor anchor, {
+    required bool compactTile,
+    required bool enforceBadgeRowMinHeight,
+  }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isSelected = anchor.site == selectedSite;
     final isRecommended = anchor.site == recommendedSite;
     final isPrevious = anchor.site == previousSite;
 
+    final Color backgroundColor = isSelected
+        ? scheme.primaryContainer
+        : (isRecommended
+              ? Color.alphaBlend(
+                  scheme.secondary.withValues(alpha: 0.14),
+                  scheme.surfaceContainerLow,
+                )
+              : (isPrevious
+                    ? Color.alphaBlend(
+                        scheme.outline.withValues(alpha: 0.14),
+                        scheme.surfaceContainerLow,
+                      )
+                    : scheme.surfaceContainerLow));
+
+    final Color borderColor = isSelected
+        ? scheme.primary
+        : (isRecommended
+              ? scheme.secondary
+              : (isPrevious ? scheme.outline : scheme.outlineVariant));
+    final double borderWidth = isSelected || isRecommended
+        ? 1.8
+        : (isPrevious ? 1.6 : 1.0);
+
+    final IconData leadingIcon = isSelected
+        ? Icons.check_circle_rounded
+        : (isRecommended
+              ? Icons.auto_awesome_rounded
+              : (isPrevious
+                    ? Icons.history_rounded
+                    : Icons.radio_button_unchecked_rounded));
+    final Color iconColor = isSelected
+        ? scheme.primary
+        : (isRecommended
+              ? scheme.secondary
+              : (isPrevious ? scheme.onSurfaceVariant : scheme.outline));
+
+    final labelText = Text(
+      copy.siteChipLabel(anchor.site),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.labelLarge?.copyWith(
+        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+        color: isSelected ? scheme.onPrimaryContainer : scheme.onSurface,
+      ),
+    );
+
+    final Widget? badge = isRecommended
+        ? Container(
+            key: Key('stealth_badge_suggested_${anchor.site.code}'),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: scheme.secondaryContainer,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: scheme.secondary, width: 1),
+            ),
+            child: Text(
+              'Suggested',
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSecondaryContainer,
+              ),
+            ),
+          )
+        : (isPrevious
+              ? Container(
+                  key: Key('stealth_badge_previous_${anchor.site.code}'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: scheme.outline, width: 1),
+                  ),
+                  child: Text(
+                    'Previous',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              : null);
+
     return InkWell(
       key: Key('site_chip_${anchor.site.code}'),
       borderRadius: BorderRadius.circular(12),
       onTap: () => onSiteChanged(isSelected ? null : anchor.site),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        constraints: enforceBadgeRowMinHeight
+            ? const BoxConstraints(minHeight: 62)
+            : null,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         decoration: BoxDecoration(
-          color: isSelected
-              ? scheme.primaryContainer
-              : scheme.surfaceContainerLow,
+          color: backgroundColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected
-                ? scheme.primary
-                : (isRecommended
-                      ? scheme.secondary
-                      : (isPrevious ? scheme.outline : scheme.outlineVariant)),
-            width: isSelected || isRecommended ? 1.6 : 1.0,
-          ),
+          border: Border.all(color: borderColor, width: borderWidth),
         ),
-        child: Row(
-          children: [
-            Icon(
-              isSelected
-                  ? Icons.check_circle_rounded
-                  : (isRecommended
-                        ? Icons.auto_awesome_rounded
-                        : Icons.radio_button_unchecked_rounded),
-              size: 16,
-              color: isSelected
-                  ? scheme.primary
-                  : (isRecommended ? scheme.secondary : scheme.outline),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                copy.siteChipLabel(anchor.site),
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  color: isSelected
-                      ? scheme.onPrimaryContainer
-                      : scheme.onSurface,
-                ),
+        child: compactTile
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Row(
+                    children: [
+                      Icon(leadingIcon, size: 16, color: iconColor),
+                      const SizedBox(width: 6),
+                      Expanded(child: labelText),
+                    ],
+                  ),
+                  if (badge != null) ...[const SizedBox(height: 5), badge],
+                ],
+              )
+            : Row(
+                children: [
+                  Icon(leadingIcon, size: 16, color: iconColor),
+                  const SizedBox(width: 8),
+                  Expanded(child: labelText),
+                  if (badge != null) ...[const SizedBox(width: 6), badge],
+                ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -389,6 +573,7 @@ class _StealthZoneGrid extends StatelessWidget {
 
 class _BodySilhouettePainter extends CustomPainter {
   const _BodySilhouettePainter({
+    required this.route,
     required this.anchors,
     required this.selectedSite,
     required this.previousSite,
@@ -397,6 +582,7 @@ class _BodySilhouettePainter extends CustomPainter {
     required this.labelStyle,
   });
 
+  final AdministrationRoute route;
   final List<_ZoneAnchor> anchors;
   final InjectionSite? selectedSite;
   final InjectionSite? previousSite;
@@ -404,151 +590,270 @@ class _BodySilhouettePainter extends CustomPainter {
   final ColorScheme scheme;
   final TextStyle labelStyle;
 
+  Offset _p(Rect r, double dx, double y) =>
+      Offset(r.center.dx + dx * r.width, r.top + y * r.height);
+
+  Path _buildSubqPath(Rect r) {
+    final path = Path()..moveTo(_p(r, 0.00, 0.06).dx, _p(r, 0.00, 0.06).dy);
+
+    void cubic(
+      double c1x,
+      double c1y,
+      double c2x,
+      double c2y,
+      double x,
+      double y,
+    ) {
+      final c1 = _p(r, c1x, c1y);
+      final c2 = _p(r, c2x, c2y);
+      final end = _p(r, x, y);
+      path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, end.dx, end.dy);
+    }
+
+    // Right side (top -> thigh -> center pelvic arch)
+    cubic(0.11, 0.06, 0.22, 0.08, 0.24, 0.15);
+    cubic(0.25, 0.22, 0.18, 0.29, 0.18, 0.37);
+    cubic(0.18, 0.44, 0.28, 0.48, 0.28, 0.57);
+    cubic(0.28, 0.67, 0.26, 0.80, 0.23, 0.92);
+    cubic(0.22, 0.96, 0.07, 0.96, 0.06, 0.92);
+    cubic(0.05, 0.81, 0.045, 0.70, 0.03, 0.65);
+    cubic(0.015, 0.62, -0.015, 0.62, -0.03, 0.65);
+
+    // Mirrored left side (pelvic arch -> thigh -> flank -> waist -> chest cap)
+    cubic(-0.045, 0.70, -0.05, 0.81, -0.06, 0.92);
+    cubic(-0.07, 0.96, -0.22, 0.96, -0.23, 0.92);
+    cubic(-0.26, 0.80, -0.28, 0.67, -0.28, 0.57);
+    cubic(-0.28, 0.48, -0.18, 0.44, -0.18, 0.37);
+    cubic(-0.18, 0.29, -0.25, 0.22, -0.24, 0.15);
+    cubic(-0.22, 0.08, -0.11, 0.06, 0.00, 0.06);
+
+    path.close();
+    return path;
+  }
+
+  Path _buildImPath(Rect r) {
+    final path = Path()..moveTo(_p(r, 0.00, 0.04).dx, _p(r, 0.00, 0.04).dy);
+
+    void cubic(
+      double c1x,
+      double c1y,
+      double c2x,
+      double c2y,
+      double x,
+      double y,
+    ) {
+      final c1 = _p(r, c1x, c1y);
+      final c2 = _p(r, c2x, c2y);
+      final end = _p(r, x, y);
+      path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, end.dx, end.dy);
+    }
+
+    // Right side (neck/shoulder -> deltoid -> arm cuff -> axilla -> waist -> hip -> thigh)
+    cubic(0.09, 0.04, 0.24, 0.06, 0.32, 0.13);
+    cubic(0.39, 0.19, 0.39, 0.28, 0.36, 0.35);
+    cubic(0.34, 0.39, 0.26, 0.38, 0.25, 0.34);
+    cubic(0.24, 0.30, 0.23, 0.25, 0.21, 0.25);
+    cubic(0.19, 0.25, 0.17, 0.32, 0.17, 0.39);
+    cubic(0.17, 0.46, 0.25, 0.49, 0.25, 0.57);
+    cubic(0.25, 0.67, 0.24, 0.81, 0.21, 0.93);
+    cubic(0.20, 0.965, 0.065, 0.965, 0.055, 0.93);
+    cubic(0.045, 0.81, 0.04, 0.70, 0.028, 0.65);
+    cubic(0.014, 0.62, -0.014, 0.62, -0.028, 0.65);
+
+    // Mirrored left side
+    cubic(-0.04, 0.70, -0.045, 0.81, -0.055, 0.93);
+    cubic(-0.065, 0.965, -0.20, 0.965, -0.21, 0.93);
+    cubic(-0.24, 0.81, -0.25, 0.67, -0.25, 0.57);
+    cubic(-0.25, 0.49, -0.17, 0.46, -0.17, 0.39);
+    cubic(-0.17, 0.32, -0.19, 0.25, -0.21, 0.25);
+    cubic(-0.23, 0.25, -0.24, 0.30, -0.25, 0.34);
+    cubic(-0.26, 0.38, -0.34, 0.39, -0.36, 0.35);
+    cubic(-0.39, 0.28, -0.39, 0.19, -0.32, 0.13);
+    cubic(-0.24, 0.06, -0.09, 0.04, 0.00, 0.04);
+
+    path.close();
+    return path;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
-    final cx = size.width / 2;
-    final h = size.height;
+    final figRect = BodySitePicker._resolveFigureRect(size);
 
     final bodyFill = Paint()
-      ..color = scheme.surfaceContainerHighest.withValues(alpha: 0.65)
+      ..color = scheme.surfaceContainerHighest.withValues(alpha: 0.55)
       ..style = PaintingStyle.fill;
     final bodyStroke = Paint()
-      ..color = scheme.outlineVariant
-      ..strokeWidth = 1.5
+      ..color = scheme.outline.withValues(alpha: 0.55)
+      ..strokeWidth = 1.6
+      ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;
 
-    // Stylized calm torso + hips + upper legs silhouette.
-    // 1. Torso & shoulders
-    final torsoRect = RRect.fromRectAndCorners(
-      Rect.fromCenter(
-        center: Offset(cx, h * 0.34),
-        width: size.width * 0.34,
-        height: h * 0.42,
-      ),
-      topLeft: const Radius.circular(28),
-      topRight: const Radius.circular(28),
-      bottomLeft: const Radius.circular(18),
-      bottomRight: const Radius.circular(18),
-    );
-    // 2. Upper arms
-    final leftArm = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset(size.width * 0.23, h * 0.26),
-        width: size.width * 0.09,
-        height: h * 0.26,
-      ),
-      const Radius.circular(16),
-    );
-    final rightArm = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset(size.width * 0.77, h * 0.26),
-        width: size.width * 0.09,
-        height: h * 0.26,
-      ),
-      const Radius.circular(16),
-    );
-    // 3. Left & right upper thighs
-    final leftThigh = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset(cx - size.width * 0.10, h * 0.75),
-        width: size.width * 0.13,
-        height: h * 0.38,
-      ),
-      const Radius.circular(20),
-    );
-    final rightThigh = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset(cx + size.width * 0.10, h * 0.75),
-        width: size.width * 0.13,
-        height: h * 0.38,
-      ),
-      const Radius.circular(20),
-    );
-
-    final silhouette = Path()
-      ..addRRect(leftArm)
-      ..addRRect(rightArm)
-      ..addRRect(leftThigh)
-      ..addRRect(rightThigh)
-      ..addRRect(torsoRect);
+    final silhouette = route == AdministrationRoute.im
+        ? _buildImPath(figRect)
+        : _buildSubqPath(figRect);
 
     canvas.drawPath(silhouette, bodyFill);
     canvas.drawPath(silhouette, bodyStroke);
 
+    // Subtle interior anatomical guide lines.
+    final guidePaint = Paint()
+      ..color = scheme.outline.withValues(alpha: 0.28)
+      ..strokeWidth = 1.1
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    if (route == AdministrationRoute.subq) {
+      // Navel marker
+      canvas.drawCircle(_p(figRect, 0.0, 0.41), 2.2, guidePaint);
+      // Gentle iliac/pelvic contour arcs
+      final leftPelvis = Path()
+        ..moveTo(_p(figRect, -0.18, 0.48).dx, _p(figRect, -0.18, 0.48).dy)
+        ..quadraticBezierTo(
+          _p(figRect, -0.11, 0.56).dx,
+          _p(figRect, -0.11, 0.56).dy,
+          _p(figRect, -0.04, 0.60).dx,
+          _p(figRect, -0.04, 0.60).dy,
+        );
+      final rightPelvis = Path()
+        ..moveTo(_p(figRect, 0.18, 0.48).dx, _p(figRect, 0.18, 0.48).dy)
+        ..quadraticBezierTo(
+          _p(figRect, 0.11, 0.56).dx,
+          _p(figRect, 0.11, 0.56).dy,
+          _p(figRect, 0.04, 0.60).dx,
+          _p(figRect, 0.04, 0.60).dy,
+        );
+      canvas.drawPath(leftPelvis, guidePaint);
+      canvas.drawPath(rightPelvis, guidePaint);
+    } else {
+      // Gentle collarbone arc
+      final collarArc = Path()
+        ..moveTo(_p(figRect, -0.09, 0.08).dx, _p(figRect, -0.09, 0.08).dy)
+        ..quadraticBezierTo(
+          _p(figRect, 0.0, 0.13).dx,
+          _p(figRect, 0.0, 0.13).dy,
+          _p(figRect, 0.09, 0.08).dx,
+          _p(figRect, 0.09, 0.08).dy,
+        );
+      canvas.drawPath(collarArc, guidePaint);
+
+      // Gentle hip/pelvic contour guide arcs
+      final leftHip = Path()
+        ..moveTo(_p(figRect, -0.17, 0.48).dx, _p(figRect, -0.17, 0.48).dy)
+        ..quadraticBezierTo(
+          _p(figRect, -0.10, 0.56).dx,
+          _p(figRect, -0.10, 0.56).dy,
+          _p(figRect, -0.035, 0.60).dx,
+          _p(figRect, -0.035, 0.60).dy,
+        );
+      final rightHip = Path()
+        ..moveTo(_p(figRect, 0.17, 0.48).dx, _p(figRect, 0.17, 0.48).dy)
+        ..quadraticBezierTo(
+          _p(figRect, 0.10, 0.56).dx,
+          _p(figRect, 0.10, 0.56).dy,
+          _p(figRect, 0.035, 0.60).dx,
+          _p(figRect, 0.035, 0.60).dy,
+        );
+      canvas.drawPath(leftHip, guidePaint);
+      canvas.drawPath(rightHip, guidePaint);
+    }
+
     // Subtle L / R orientation badges in top corners.
-    _drawText(
-      canvas,
-      'LEFT',
-      Offset(18, 14),
-      labelStyle.copyWith(
-        color: scheme.onSurfaceVariant,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.8,
-      ),
+    final badgeStyle = labelStyle.copyWith(
+      color: scheme.onSurfaceVariant,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0.8,
     );
-    _drawText(
-      canvas,
-      'RIGHT',
-      Offset(size.width - 52, 14),
-      labelStyle.copyWith(
-        color: scheme.onSurfaceVariant,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.8,
-      ),
-    );
+    _drawText(canvas, 'LEFT', const Offset(16, 12), badgeStyle);
+    final rightTp = TextPainter(
+      text: TextSpan(text: 'RIGHT', style: badgeStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    rightTp.paint(canvas, Offset(size.width - rightTp.width - 16, 12));
 
     // Draw interactive anatomical target zones.
     for (final anchor in anchors) {
-      final center = Offset(anchor.nx * size.width, anchor.ny * size.height);
+      final center = BodySitePicker._anchorOffset(anchor, figRect);
       final isSelected = anchor.site == selectedSite;
       final isRecommended = anchor.site == recommendedSite;
       final isPrevious = anchor.site == previousSite;
 
       if (isRecommended) {
         final haloPaint = Paint()
-          ..color = scheme.secondary.withValues(alpha: 0.24)
+          ..color = scheme.secondary.withValues(alpha: 0.22)
           ..style = PaintingStyle.fill;
         final haloRing = Paint()
           ..color = scheme.secondary
-          ..strokeWidth = 1.8
+          ..strokeWidth = 2.0
           ..style = PaintingStyle.stroke;
-        canvas.drawCircle(center, 18, haloPaint);
-        canvas.drawCircle(center, 18, haloRing);
+        canvas.drawCircle(center, 18.5, haloPaint);
+        canvas.drawCircle(center, 18.5, haloRing);
       }
 
       if (isSelected) {
         final selectedFill = Paint()
           ..color = scheme.primary
           ..style = PaintingStyle.fill;
+        final outerRing = Paint()
+          ..color = scheme.onPrimary.withValues(alpha: 0.9)
+          ..strokeWidth = 1.5
+          ..style = PaintingStyle.stroke;
         final innerDot = Paint()
           ..color = scheme.onPrimary
           ..style = PaintingStyle.fill;
-        canvas.drawCircle(center, 13, selectedFill);
+        canvas.drawCircle(center, 13.5, selectedFill);
+        canvas.drawCircle(center, 13.5, outerRing);
         canvas.drawCircle(center, 4.5, innerDot);
       } else if (isPrevious) {
         final prevFill = Paint()
-          ..color = scheme.surfaceContainerLow
+          ..color = Color.alphaBlend(
+            scheme.outline.withValues(alpha: 0.14),
+            scheme.surfaceContainerLowest,
+          )
           ..style = PaintingStyle.fill;
         final prevRing = Paint()
           ..color = scheme.outline
-          ..strokeWidth = 2.0
+          ..strokeWidth = 2.2
           ..style = PaintingStyle.stroke;
         final prevCore = Paint()
           ..color = scheme.outline
           ..style = PaintingStyle.fill;
-        canvas.drawCircle(center, 11, prevFill);
-        canvas.drawCircle(center, 11, prevRing);
-        canvas.drawCircle(center, 3.5, prevCore);
+        canvas.drawCircle(center, 11.5, prevFill);
+        canvas.drawCircle(center, 11.5, prevRing);
+        canvas.drawCircle(center, 3.8, prevCore);
+      } else if (isRecommended) {
+        final recFill = Paint()
+          ..color = Color.alphaBlend(
+            scheme.secondary.withValues(alpha: 0.16),
+            scheme.surfaceContainerLowest,
+          )
+          ..style = PaintingStyle.fill;
+        final recRing = Paint()
+          ..color = scheme.secondary
+          ..strokeWidth = 2.0
+          ..style = PaintingStyle.stroke;
+        final recCore = Paint()
+          ..color = scheme.secondary
+          ..style = PaintingStyle.fill;
+        canvas.drawCircle(center, 11.5, recFill);
+        canvas.drawCircle(center, 11.5, recRing);
+        canvas.drawCircle(center, 3.2, recCore);
       } else {
         final idleFill = Paint()
-          ..color = scheme.surfaceContainerLow
+          ..color = Color.alphaBlend(
+            scheme.primary.withValues(alpha: 0.08),
+            scheme.surfaceContainerLowest,
+          )
           ..style = PaintingStyle.fill;
         final idleRing = Paint()
-          ..color = isRecommended ? scheme.secondary : scheme.outlineVariant
-          ..strokeWidth = 1.6
+          ..color = scheme.onSurfaceVariant.withValues(alpha: 0.78)
+          ..strokeWidth = 1.9
           ..style = PaintingStyle.stroke;
-        canvas.drawCircle(center, 11, idleFill);
-        canvas.drawCircle(center, 11, idleRing);
+        final idlePip = Paint()
+          ..color = scheme.onSurfaceVariant.withValues(alpha: 0.55)
+          ..style = PaintingStyle.fill;
+        canvas.drawCircle(center, 11.5, idleFill);
+        canvas.drawCircle(center, 11.5, idleRing);
+        canvas.drawCircle(center, 2.6, idlePip);
       }
     }
   }
@@ -563,6 +868,7 @@ class _BodySilhouettePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _BodySilhouettePainter oldDelegate) =>
+      oldDelegate.route != route ||
       oldDelegate.selectedSite != selectedSite ||
       oldDelegate.previousSite != previousSite ||
       oldDelegate.recommendedSite != recommendedSite ||
@@ -574,11 +880,15 @@ class _SiteLegendDot extends StatelessWidget {
   const _SiteLegendDot({
     required this.color,
     required this.filled,
+    this.tintFill,
+    this.innerDot = false,
     required this.label,
   });
 
   final Color color;
   final bool filled;
+  final Color? tintFill;
+  final bool innerDot;
   final String label;
 
   @override
@@ -588,13 +898,24 @@ class _SiteLegendDot extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 11,
-          height: 11,
+          width: 12,
+          height: 12,
+          alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: filled ? color : Colors.transparent,
+            color: filled ? color : (tintFill ?? Colors.transparent),
             border: Border.all(color: color, width: 1.8),
           ),
+          child: innerDot
+              ? Container(
+                  width: 4,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: color,
+                  ),
+                )
+              : null,
         ),
         const SizedBox(width: 5),
         Text(

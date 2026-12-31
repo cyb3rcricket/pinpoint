@@ -105,7 +105,7 @@ class _AppLockCardState extends State<AppLockCard> {
                           ? 'Require biometrics or passcode when returning to the app. Stored only on this device.'
                           : 'Biometric/passcode authentication is unavailable on this device.');
 
-                return SwitchListTile.adaptive(
+                return SwitchListTile(
                   key: const Key('app_lock_switch'),
                   contentPadding: EdgeInsets.zero,
                   title: const Text(

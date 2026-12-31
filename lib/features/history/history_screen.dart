@@ -5,6 +5,7 @@ import 'package:pinpoint/core/pk/unit_converters.dart';
 import 'package:pinpoint/core/theme/app_theme.dart';
 import 'package:pinpoint/core/theme/stealth_copy.dart';
 import 'package:pinpoint/data/db/app_database.dart';
+import 'package:pinpoint/data/repositories/check_in_repository.dart';
 import 'package:pinpoint/features/check_ins/check_in_sheet.dart';
 import 'package:pinpoint/features/log_shot/log_shot_sheet.dart';
 import 'package:pinpoint/features/log_shot/widgets/dose_volume_converter.dart';
@@ -152,7 +153,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         if (injections.isEmpty) {
           return Center(
             child: Padding(
-              padding: const EdgeInsets.all(32),
+              padding: const EdgeInsets.fromLTRB(32, 32, 32, 104),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -185,7 +186,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         }
 
         return ListView.separated(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
           itemCount: injections.length,
           separatorBuilder: (_, _) => const SizedBox(height: 10),
           itemBuilder: (context, index) {
@@ -364,7 +365,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         if (checkIns.isEmpty) {
           return Center(
             child: Padding(
-              padding: const EdgeInsets.all(32),
+              padding: const EdgeInsets.fromLTRB(32, 32, 32, 104),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -378,11 +379,23 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Tap "${copy.todayCheckInTitle}" on ${copy.dashboardTab} to record mood, energy, or tags.',
+                    'Record today\'s mood, energy, or tags to start your check-in log.',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
+                  ),
+                  const SizedBox(height: 18),
+                  FilledButton.tonalIcon(
+                    key: const Key('empty_log_check_in_button'),
+                    onPressed: () {
+                      final todayKey = CheckInRepository.formatDateKey(
+                        deps.clock().toLocal(),
+                      );
+                      CheckInSheet.show(context, dateKey: todayKey, copy: copy);
+                    },
+                    icon: const Icon(Icons.add_rounded),
+                    label: Text(copy.logCheckInActionLabel),
                   ),
                 ],
               ),
@@ -391,7 +404,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         }
 
         return ListView.separated(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
           itemCount: checkIns.length,
           separatorBuilder: (_, _) => const SizedBox(height: 10),
           itemBuilder: (context, index) {

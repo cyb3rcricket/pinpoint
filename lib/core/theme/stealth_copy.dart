@@ -52,7 +52,7 @@ class StealthCopy {
       stealthMode ? 'Current Index' : 'Estimated Estradiol (E2)';
 
   /// Label for the next scheduled shot countdown.
-  String get nextShotLabel => stealthMode ? 'Next Check-In' : 'Next Shot';
+  String get nextShotLabel => stealthMode ? 'Next Entry' : 'Next Shot';
 
   /// Empty-history headline for the countdown card.
   String get noShotsHeadline => stealthMode ? 'Preview active' : 'No shots yet';
@@ -306,13 +306,26 @@ class StealthCopy {
     };
   }
 
+  /// Neutral short label for an [EstradiolEster] when [stealthMode] is enabled.
+  String _stealthEsterName(EstradiolEster ester) {
+    return switch (ester) {
+      EstradiolEster.eb => 'Formula A',
+      EstradiolEster.ev => 'Formula B',
+      EstradiolEster.ecOil => 'Formula C',
+      EstradiolEster.ecSuspension => 'Formula D',
+      EstradiolEster.een => 'Formula E',
+      EstradiolEster.eun => 'Formula F',
+    };
+  }
+
   /// Formats an [EstradiolEster] name respecting [stealthMode].
   String esterLabel(EstradiolEster ester) => stealthMode
-      ? ester.shortName
+      ? _stealthEsterName(ester)
       : '${ester.shortName} · ${ester.displayName}';
 
   /// Compact badge label for [EstradiolEster].
-  String esterShortLabel(EstradiolEster ester) => ester.shortName;
+  String esterShortLabel(EstradiolEster ester) =>
+      stealthMode ? _stealthEsterName(ester) : ester.shortName;
 
   /// Human-readable label for a [PkTrend].
   String trendLabel(PkTrend trend) {
@@ -421,4 +434,11 @@ class StealthCopy {
 
   /// App Lock card title in Regimen.
   String get appLockSectionTitle => 'App Lock';
+
+  /// Save button label for numeric target regimen / schedule defaults.
+  String get saveRegimenButtonLabel =>
+      stealthMode ? 'Save Schedule' : 'Save Regimen';
+
+  /// Direct action label to open the daily check-in sheet.
+  String get logCheckInActionLabel => 'Log Check-In';
 }

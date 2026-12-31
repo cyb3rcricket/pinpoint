@@ -316,7 +316,7 @@ class _LogLabSheetState extends State<LogLabSheet> {
                 ),
               ),
               const SizedBox(height: 10),
-              SwitchListTile.adaptive(
+              SwitchListTile(
                 key: const Key('lab_trough_switch'),
                 contentPadding: EdgeInsets.zero,
                 title: Text(

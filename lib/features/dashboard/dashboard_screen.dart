@@ -31,7 +31,7 @@ class DashboardScreen extends StatelessWidget {
         final displayCurrent = state.toDisplayUnit(projection.currentPgMl);
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
           children: [
             HeroLevelCard(
               projection: projection,

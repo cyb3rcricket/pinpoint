@@ -22,17 +22,10 @@ import 'log_lab_sheet.dart';
 /// computed via [PkModel.concentrationAt] (365-day lookback).
 class LabsScreen extends StatelessWidget {
   /// Creates a [LabsScreen].
-  const LabsScreen({
-    super.key,
-    required this.copy,
-    required this.onLogLabRequested,
-  });
+  const LabsScreen({super.key, required this.copy});
 
   /// Normal vs. stealth label resolver.
   final StealthCopy copy;
-
-  /// Callback opening the log-lab sheet from the empty state CTA.
-  final VoidCallback onLogLabRequested;
 
   Future<bool> _confirmDelete(
     BuildContext context,
@@ -107,7 +100,7 @@ class LabsScreen extends StatelessWidget {
                 if (labs.isEmpty) {
                   return Center(
                     child: Padding(
-                      padding: const EdgeInsets.all(32),
+                      padding: const EdgeInsets.fromLTRB(32, 32, 32, 104),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -131,12 +124,6 @@ class LabsScreen extends StatelessWidget {
                               color: scheme.onSurfaceVariant,
                             ),
                           ),
-                          const SizedBox(height: 18),
-                          FilledButton.tonalIcon(
-                            onPressed: onLogLabRequested,
-                            icon: const Icon(Icons.add_rounded),
-                            label: Text(copy.logLabActionLabel),
-                          ),
                         ],
                       ),
                     ),
@@ -144,7 +131,7 @@ class LabsScreen extends StatelessWidget {
                 }
 
                 return ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
                   itemCount: labs.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {

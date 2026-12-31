@@ -90,7 +90,7 @@ class RemindersCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            SwitchListTile.adaptive(
+            SwitchListTile(
               key: const Key('reminders_enabled_switch'),
               contentPadding: EdgeInsets.zero,
               title: const Text(

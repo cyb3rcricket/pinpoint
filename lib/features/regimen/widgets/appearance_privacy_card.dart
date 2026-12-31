@@ -117,7 +117,7 @@ class AppearancePrivacyCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
-            SwitchListTile.adaptive(
+            SwitchListTile(
               key: const Key('stealth_mode_switch'),
               contentPadding: EdgeInsets.zero,
               title: const Text(

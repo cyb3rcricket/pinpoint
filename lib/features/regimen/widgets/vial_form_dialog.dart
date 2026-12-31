@@ -209,7 +209,7 @@ class _VialFormDialogState extends State<VialFormDialog> {
                 ],
               ),
               const SizedBox(height: 8),
-              SwitchListTile.adaptive(
+              SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Active for quick-logging'),
                 value: _isActive,

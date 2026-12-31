@@ -232,33 +232,31 @@ class _TargetRegimenCardState extends State<TargetRegimenCard> {
               ],
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('regimen_baseline_field'),
-                    controller: _baselineController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    style: AppTheme.tabular(theme.textTheme.bodyLarge),
-                    decoration: InputDecoration(
-                      labelText: copy.baselineFieldLabel,
-                      suffixText: copy.concentrationUnitSymbol(
-                        settings.displayUnit,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                FilledButton.tonal(
-                  key: const Key('save_regimen_defaults_button'),
-                  onPressed: _saveNumericRegimen,
-                  child: const Text('Apply'),
-                ),
-              ],
+            TextField(
+              key: const Key('regimen_baseline_field'),
+              controller: _baselineController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              style: AppTheme.tabular(theme.textTheme.bodyLarge),
+              decoration: InputDecoration(
+                labelText: copy.baselineFieldLabel,
+                suffixText: copy.concentrationUnitSymbol(settings.displayUnit),
+              ),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonalIcon(
+                key: const Key('save_regimen_defaults_button'),
+                onPressed: _saveNumericRegimen,
+                icon: const Icon(Icons.check_rounded, size: 18),
+                label: Text(copy.saveRegimenButtonLabel),
+              ),
             ),
             const SizedBox(height: 16),
+            Divider(height: 1, color: scheme.outlineVariant),
+            const SizedBox(height: 14),
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,

@@ -382,6 +382,7 @@ void main() {
               RegExp(r'\bvastus\b', caseSensitive: false),
               RegExp(r'\bdeltoid\b', caseSensitive: false),
               RegExp(r'\bvial\b', caseSensitive: false),
+              RegExp(r'\b(?:eb|ev|ec|een|eun)\b', caseSensitive: false),
             ];
             for (final pattern in forbidden) {
               expect(
@@ -402,18 +403,31 @@ void main() {
           expect(find.text('Type A · Zone L1'), findsOneWidget);
           assertNoStealthLeaks();
 
-          // 3. Regimen (scroll to bottom to ensure VialInventoryCard is built)
+          // 3. Regimen (FAB hidden, scroll to bottom to ensure VialInventoryCard is built)
           await tester.tap(find.byKey(const Key('nav_tab_regimen')));
           await tester.pumpAndSettle();
+          expect(find.byKey(const Key('log_shot_fab')), findsNothing);
+          expect(find.text('Save Schedule'), findsOneWidget);
           await tester.drag(find.byType(ListView), const Offset(0, -300));
           await tester.pumpAndSettle();
           assertNoStealthLeaks();
 
-          // 4. Open LogShotSheet and confirm neutral zone grid replaces silhouette
+          // 4. Return to Dashboard, open LogShotSheet, confirm neutral zone grid
+          // replaces silhouette and ester dropdown shows Formula E (no EEn leak).
+          await tester.tap(find.byKey(const Key('nav_tab_dashboard')));
+          await tester.pumpAndSettle();
           await tester.tap(find.byKey(const Key('log_shot_fab')));
           await tester.pumpAndSettle();
           expect(find.byKey(const Key('stealth_zone_grid')), findsOneWidget);
           expect(find.byKey(const Key('body_site_canvas')), findsNothing);
+          assertNoStealthLeaks();
+
+          // Switch vial dropdown to "No supply / Custom ratio" so ester dropdown renders.
+          await tester.tap(find.byKey(const Key('vial_dropdown')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('No supply / Custom ratio').last);
+          await tester.pumpAndSettle();
+          expect(find.text('Formula E'), findsOneWidget);
           assertNoStealthLeaks();
         });
       },
@@ -472,7 +486,8 @@ void main() {
           await tester.tap(find.byKey(const Key('nav_tab_dashboard')));
           await tester.pumpAndSettle();
           expect(find.text('Current Index'), findsOneWidget);
-          expect(find.text('Next Check-In'), findsOneWidget);
+          expect(find.text('Next Entry'), findsOneWidget);
+          expect(find.text('Next Check-In'), findsNothing);
           expect(find.text('Log Entry'), findsOneWidget);
           expect(find.text('Estimated Estradiol (E2)'), findsNothing);
         });

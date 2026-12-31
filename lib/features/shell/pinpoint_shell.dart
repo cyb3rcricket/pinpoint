@@ -73,21 +73,24 @@ class _PinpointShellState extends State<PinpointShell> {
 
         final tabs = <Widget>[
           DashboardScreen(viewModel: _dashboardViewModel!),
-          LabsScreen(copy: copy, onLogLabRequested: _openLogLab),
+          LabsScreen(copy: copy),
           HistoryScreen(copy: copy, onLogShotRequested: _openLogShot),
           const RegimenScreen(),
         ];
 
         final isLabsTab = _selectedIndex == 1;
-        final fab = FloatingActionButton.extended(
-          key: Key(isLabsTab ? 'log_lab_fab' : 'log_shot_fab'),
-          onPressed: isLabsTab ? _openLogLab : _openLogShot,
-          icon: const Icon(Icons.add_rounded),
-          label: Text(
-            isLabsTab ? copy.logLabActionLabel : copy.logActionLabel,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-        );
+        final isRegimenTab = _selectedIndex == 3;
+        final Widget? fab = isRegimenTab
+            ? null
+            : FloatingActionButton.extended(
+                key: Key(isLabsTab ? 'log_lab_fab' : 'log_shot_fab'),
+                onPressed: isLabsTab ? _openLogLab : _openLogShot,
+                icon: const Icon(Icons.add_rounded),
+                label: Text(
+                  isLabsTab ? copy.logLabActionLabel : copy.logActionLabel,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              );
 
         return LayoutBuilder(
           builder: (context, constraints) {

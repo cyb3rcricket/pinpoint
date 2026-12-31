@@ -32,7 +32,7 @@ class RegimenScreen extends StatelessWidget {
         final copy = StealthCopy(stealthMode: settings.stealthMode);
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           children: [
             AppearancePrivacyCard(settings: settings, copy: copy),
             const SizedBox(height: 14),

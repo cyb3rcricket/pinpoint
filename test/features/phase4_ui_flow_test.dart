@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pinpoint/core/di/app_scope.dart';
@@ -18,12 +19,14 @@ import 'package:pinpoint/core/pk/pk_projection.dart';
 import 'package:pinpoint/core/pk/unit_converters.dart';
 import 'package:pinpoint/core/security/app_lock_gate.dart';
 import 'package:pinpoint/core/security/app_lock_service.dart';
+import 'package:pinpoint/core/theme/app_theme.dart';
 import 'package:pinpoint/core/theme/stealth_copy.dart';
 import 'package:pinpoint/data/db/app_database.dart';
 import 'package:pinpoint/data/models/administration_route.dart';
 import 'package:pinpoint/data/models/app_theme_preference.dart';
 import 'package:pinpoint/data/models/injection_site.dart';
 import 'package:pinpoint/features/dashboard/widgets/hormone_chart_card.dart';
+import 'package:pinpoint/features/log_shot/widgets/body_site_picker.dart';
 import 'package:pinpoint/main.dart';
 
 class _InMemoryLockStore implements LockPreferenceStore {
@@ -361,6 +364,7 @@ void main() {
               RegExp(r'\bshots?\b', caseSensitive: false),
               RegExp(r'\bvials?\b', caseSensitive: false),
               RegExp(r'\blabs?\b', caseSensitive: false),
+              RegExp(r'\b(?:eb|ev|ec|een|eun)\b', caseSensitive: false),
             ];
             for (final pattern in forbidden) {
               expect(
@@ -496,6 +500,226 @@ void main() {
         expect(find.byKey(const Key('app_lock_overlay')), findsNothing);
 
         service.dispose();
+      },
+    );
+  });
+
+  group('Phase 4.1 — UI & Visual Polish', () {
+    testWidgets(
+      'BodySitePicker canvas hits all 6 SubQ and 6 IM zones and stealth grid orders L1/R1 -> L3/R3 with badges',
+      (WidgetTester tester) async {
+        // 1. Canvas tap hit-testing for SubQ & IM routes.
+        for (final route in AdministrationRoute.values) {
+          final sites = route == AdministrationRoute.subq
+              ? const [
+                  InjectionSite.leftAbdomen,
+                  InjectionSite.rightAbdomen,
+                  InjectionSite.leftGluteSubq,
+                  InjectionSite.rightGluteSubq,
+                  InjectionSite.leftThighSubq,
+                  InjectionSite.rightThighSubq,
+                ]
+              : const [
+                  InjectionSite.leftDeltoid,
+                  InjectionSite.rightDeltoid,
+                  InjectionSite.leftVentrogluteal,
+                  InjectionSite.rightVentrogluteal,
+                  InjectionSite.leftVastusLateralis,
+                  InjectionSite.rightVastusLateralis,
+                ];
+
+          InjectionSite? tapped;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light(),
+              home: Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    width: 390,
+                    child: BodySitePicker(
+                      route: route,
+                      selectedSite: sites.first,
+                      previousSite: sites[1],
+                      recommendedSite: sites[2],
+                      onSiteChanged: (site) => tapped = site,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+
+          final canvasFinder = find.byKey(const Key('body_site_canvas'));
+          final canvasBox = tester.renderObject<RenderBox>(canvasFinder);
+          final canvasSize = canvasBox.size;
+          final canvasOrigin = canvasBox.localToGlobal(Offset.zero);
+
+          for (final site in sites) {
+            tapped = null;
+            final localAnchor = BodySitePicker.anchorPositionForTesting(
+              route: route,
+              site: site,
+              canvasSize: canvasSize,
+            );
+            await tester.tapAt(canvasOrigin + localAnchor);
+            await tester.pump();
+            expect(
+              tapped,
+              equals(site),
+              reason: 'Expected tap on $route canvas to hit $site',
+            );
+          }
+        }
+
+        // 2. Stealth Mode sequential grid ordering & visible Suggested/Previous
+        // badges (including when selectedSite == recommendedSite) on narrow 360px.
+        tester.view.physicalSize = const Size(360, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        for (final route in AdministrationRoute.values) {
+          final recommended = route == AdministrationRoute.subq
+              ? InjectionSite.rightAbdomen
+              : InjectionSite.rightVastusLateralis;
+          final previous = route == AdministrationRoute.subq
+              ? InjectionSite.leftAbdomen
+              : InjectionSite.leftVastusLateralis;
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.dark(),
+              home: Scaffold(
+                body: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: BodySitePicker(
+                    route: route,
+                    selectedSite: recommended,
+                    previousSite: previous,
+                    recommendedSite: recommended,
+                    copy: const StealthCopy(stealthMode: true),
+                    onSiteChanged: (_) {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+
+          final gridLabels = tester
+              .widgetList<Text>(
+                find.descendant(
+                  of: find.byKey(const Key('stealth_zone_grid')),
+                  matching: find.byType(Text),
+                ),
+              )
+              .map((w) => w.data)
+              .where((text) => text != null && text.startsWith('Zone '))
+              .toList();
+
+          expect(
+            gridLabels,
+            equals([
+              'Zone L1',
+              'Zone R1',
+              'Zone L2',
+              'Zone R2',
+              'Zone L3',
+              'Zone R3',
+            ]),
+            reason: 'Stealth grid for $route must order rows sequentially.',
+          );
+          expect(
+            find.byKey(Key('stealth_badge_suggested_${recommended.code}')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(Key('stealth_badge_previous_${previous.code}')),
+            findsOneWidget,
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'FAB hides on Regimen, empty Labs shows single CTA, empty Check-Ins opens sheet, and switches/timePicker use Pinpoint theme',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(430, 1400);
+        tester.view.devicePixelRatio = 1.0;
+
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        final deps = AppDependencies.fromDatabase(
+          db,
+          clock: () => fixedNow,
+          reminderService: ReminderService(client: _NoopReminderClient()),
+          appLockService: AppLockService(
+            store: _InMemoryLockStore(),
+            authenticator: _FakeBiometricAuthenticator(available: true),
+          ),
+        );
+
+        try {
+          await tester.pumpWidget(PinpointApp(dependencies: deps));
+          await tester.pumpAndSettle();
+
+          // 1. Dashboard shows log_shot_fab.
+          expect(find.byKey(const Key('log_shot_fab')), findsOneWidget);
+
+          // 2. Empty Labs shows exactly ONE "Log Lab" button (the FAB).
+          await tester.tap(find.byKey(const Key('nav_tab_labs')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('log_lab_fab')), findsOneWidget);
+          expect(find.text('Log Lab'), findsOneWidget);
+
+          // 3. History -> Check-Ins empty state has direct "+ Log Check-In" CTA.
+          await tester.tap(find.byKey(const Key('nav_tab_history')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('history_segment_check_ins')));
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const Key('empty_log_check_in_button')),
+            findsOneWidget,
+          );
+          await tester.tap(find.byKey(const Key('empty_log_check_in_button')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('save_check_in_button')), findsOneWidget);
+          await tester.tap(find.byKey(const Key('save_check_in_button')));
+          await tester.pumpAndSettle();
+
+          // 4. Regimen hides FAB, renders "Save Regimen", and uses Material Switch.
+          await tester.tap(find.byKey(const Key('nav_tab_regimen')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('log_shot_fab')), findsNothing);
+          expect(find.byKey(const Key('log_lab_fab')), findsNothing);
+          expect(find.text('Save Regimen'), findsOneWidget);
+          expect(find.text('Apply'), findsNothing);
+          expect(find.byType(CupertinoSwitch), findsNothing);
+          expect(find.byType(Switch), findsWidgets);
+
+          // 5. Verify both Light and Dark themes configure Switch & TimePicker palettes.
+          for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+            final scheme = theme.colorScheme;
+            expect(
+              theme.switchTheme.trackColor!.resolve({WidgetState.selected}),
+              equals(scheme.primary),
+            );
+            final dayPeriodColor =
+                (theme.timePickerTheme.dayPeriodColor! as WidgetStateColor)
+                    .resolve({WidgetState.selected});
+            final hourMinuteColor =
+                (theme.timePickerTheme.hourMinuteColor! as WidgetStateColor)
+                    .resolve({WidgetState.selected});
+            expect(dayPeriodColor, equals(scheme.secondaryContainer));
+            expect(dayPeriodColor, isNot(equals(scheme.tertiaryContainer)));
+            expect(theme.timePickerTheme.dialHandColor, equals(scheme.primary));
+            expect(hourMinuteColor, equals(scheme.primaryContainer));
+          }
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(seconds: 1));
+          await deps.dispose();
+          tester.view.reset();
+        }
       },
     );
   });
