@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pinpoint/core/theme/stealth_copy.dart';
 import 'package:pinpoint/data/models/administration_route.dart';
 import 'package:pinpoint/data/models/injection_site.dart';
 
@@ -33,6 +34,7 @@ class BodySitePicker extends StatelessWidget {
     required this.previousSite,
     required this.recommendedSite,
     required this.onSiteChanged,
+    this.copy = const StealthCopy(stealthMode: false),
   });
 
   /// Active parenteral route (`IM` or `SubQ`) determining displayed zones.
@@ -49,6 +51,9 @@ class BodySitePicker extends StatelessWidget {
 
   /// Callback invoked when the user taps a zone on the body map or chips.
   final ValueChanged<InjectionSite?> onSiteChanged;
+
+  /// Normal vs. stealth label resolver.
+  final StealthCopy copy;
 
   // Patient-perspective coordinates (Left side of patient drawn on left half of
   // schematic with clear "L" and "R" badges so orientation is unambiguous).
@@ -161,41 +166,51 @@ class BodySitePicker extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          height: 210,
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainer,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: scheme.outlineVariant),
-          ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final canvasSize = Size(
-                constraints.maxWidth,
-                constraints.maxHeight,
-              );
-              return GestureDetector(
-                key: const Key('body_site_canvas'),
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (details) => _handleCanvasTap(details, canvasSize),
-                child: CustomPaint(
-                  size: canvasSize,
-                  painter: _BodySilhouettePainter(
-                    anchors: anchors,
-                    selectedSite: selectedSite,
-                    previousSite: previousSite,
-                    recommendedSite: recommendedSite,
-                    scheme: scheme,
-                    labelStyle:
-                        theme.textTheme.labelSmall ??
-                        const TextStyle(fontSize: 11),
+        if (!copy.stealthMode) ...[
+          Container(
+            height: 210,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: scheme.outlineVariant),
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final canvasSize = Size(
+                  constraints.maxWidth,
+                  constraints.maxHeight,
+                );
+                return GestureDetector(
+                  key: const Key('body_site_canvas'),
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (details) => _handleCanvasTap(details, canvasSize),
+                  child: CustomPaint(
+                    size: canvasSize,
+                    painter: _BodySilhouettePainter(
+                      anchors: anchors,
+                      selectedSite: selectedSite,
+                      previousSite: previousSite,
+                      recommendedSite: recommendedSite,
+                      scheme: scheme,
+                      labelStyle:
+                          theme.textTheme.labelSmall ??
+                          const TextStyle(fontSize: 11),
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
-        ),
+        ] else
+          _StealthZoneGrid(
+            anchors: anchors,
+            selectedSite: selectedSite,
+            previousSite: previousSite,
+            recommendedSite: recommendedSite,
+            copy: copy,
+            onSiteChanged: onSiteChanged,
+          ),
         const SizedBox(height: 8),
         Row(
           children: [
@@ -219,37 +234,155 @@ class BodySitePicker extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final anchor in anchors)
+        if (!copy.stealthMode)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final anchor in anchors)
+                ChoiceChip(
+                  key: Key('site_chip_${anchor.site.code}'),
+                  label: Text(copy.siteChipLabel(anchor.site)),
+                  selected: selectedSite == anchor.site,
+                  avatar:
+                      anchor.site == recommendedSite &&
+                          selectedSite != anchor.site
+                      ? Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 14,
+                          color: scheme.secondary,
+                        )
+                      : null,
+                  onSelected: (isSelected) {
+                    onSiteChanged(isSelected ? anchor.site : null);
+                  },
+                ),
               ChoiceChip(
-                key: Key('site_chip_${anchor.site.code}'),
-                label: Text(anchor.shortLabel),
-                selected: selectedSite == anchor.site,
-                avatar:
-                    anchor.site == recommendedSite &&
-                        selectedSite != anchor.site
-                    ? Icon(
-                        Icons.auto_awesome_rounded,
-                        size: 14,
-                        color: scheme.secondary,
-                      )
-                    : null,
-                onSelected: (isSelected) {
-                  onSiteChanged(isSelected ? anchor.site : null);
-                },
+                key: const Key('site_chip_none'),
+                label: const Text('Unspecified'),
+                selected: selectedSite == null,
+                onSelected: (_) => onSiteChanged(null),
               ),
-            ChoiceChip(
-              key: const Key('site_chip_none'),
-              label: const Text('Unspecified'),
-              selected: selectedSite == null,
-              onSelected: (_) => onSiteChanged(null),
+            ],
+          )
+        else
+          ChoiceChip(
+            key: const Key('site_chip_none'),
+            label: const Text('Unspecified'),
+            selected: selectedSite == null,
+            onSelected: (_) => onSiteChanged(null),
+          ),
+      ],
+    );
+  }
+}
+
+class _StealthZoneGrid extends StatelessWidget {
+  const _StealthZoneGrid({
+    required this.anchors,
+    required this.selectedSite,
+    required this.previousSite,
+    required this.recommendedSite,
+    required this.copy,
+    required this.onSiteChanged,
+  });
+
+  final List<_ZoneAnchor> anchors;
+  final InjectionSite? selectedSite;
+  final InjectionSite? previousSite;
+  final InjectionSite recommendedSite;
+  final StealthCopy copy;
+  final ValueChanged<InjectionSite?> onSiteChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Container(
+      key: const Key('stealth_zone_grid'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < anchors.length; i += 2) ...[
+            if (i > 0) const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(child: _buildTile(context, anchors[i])),
+                if (i + 1 < anchors.length) ...[
+                  const SizedBox(width: 8),
+                  Expanded(child: _buildTile(context, anchors[i + 1])),
+                ],
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTile(BuildContext context, _ZoneAnchor anchor) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isSelected = anchor.site == selectedSite;
+    final isRecommended = anchor.site == recommendedSite;
+    final isPrevious = anchor.site == previousSite;
+
+    return InkWell(
+      key: Key('site_chip_${anchor.site.code}'),
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => onSiteChanged(isSelected ? null : anchor.site),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? scheme.primaryContainer
+              : scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected
+                ? scheme.primary
+                : (isRecommended
+                      ? scheme.secondary
+                      : (isPrevious ? scheme.outline : scheme.outlineVariant)),
+            width: isSelected || isRecommended ? 1.6 : 1.0,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              isSelected
+                  ? Icons.check_circle_rounded
+                  : (isRecommended
+                        ? Icons.auto_awesome_rounded
+                        : Icons.radio_button_unchecked_rounded),
+              size: 16,
+              color: isSelected
+                  ? scheme.primary
+                  : (isRecommended ? scheme.secondary : scheme.outline),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                copy.siteChipLabel(anchor.site),
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected
+                      ? scheme.onPrimaryContainer
+                      : scheme.onSurface,
+                ),
+              ),
             ),
           ],
         ),
-      ],
+      ),
     );
   }
 }

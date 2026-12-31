@@ -35,10 +35,12 @@ class HistoryScreen extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(copy.stealthMode ? 'Delete entry?' : 'Delete logged shot?'),
+        title: Text(copy.deleteShotTitle),
         content: Text(
-          'Remove ${formatCleanDecimal(shot.doseMg, maxDecimals: 2)} mg '
-          '($formattedDate)? This immediately updates your curve.',
+          copy.deleteShotBody(
+            copy.formatDose(formatCleanDecimal(shot.doseMg, maxDecimals: 2)),
+            formattedDate,
+          ),
         ),
         actions: [
           TextButton(
@@ -80,18 +82,14 @@ class HistoryScreen extends StatelessWidget {
                   Icon(Icons.history_rounded, size: 46, color: scheme.outline),
                   const SizedBox(height: 14),
                   Text(
-                    copy.stealthMode
-                        ? 'No entries recorded yet'
-                        : 'No shots logged yet',
+                    copy.emptyHistoryTitle,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    copy.stealthMode
-                        ? 'Log your first entry to build your timeline.'
-                        : 'Log a shot to build your personal estradiol history.',
+                    copy.emptyHistoryBody,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
@@ -120,14 +118,15 @@ class HistoryScreen extends StatelessWidget {
               isUtc: true,
             ).toLocal();
 
-            final doseText =
-                '${formatCleanDecimal(shot.doseMg, maxDecimals: 2)} mg';
+            final doseText = copy.formatDose(
+              formatCleanDecimal(shot.doseMg, maxDecimals: 2),
+            );
             final String? volumeSubtitle;
             if (shot.drawnMl != null) {
               final units = UnitConverters.volumeMlToU100Units(shot.drawnMl!);
               volumeSubtitle =
-                  '${formatCleanDecimal(shot.drawnMl!, maxDecimals: 3)} mL '
-                  '(${formatCleanDecimal(units, maxDecimals: 1)} u)';
+                  '${formatCleanDecimal(shot.drawnMl!, maxDecimals: 3)} ${copy.volumeUnitSuffix} '
+                  '(${formatCleanDecimal(units, maxDecimals: 1)} ${copy.u100UnitSuffix})';
             } else {
               volumeSubtitle = null;
             }
@@ -135,13 +134,9 @@ class HistoryScreen extends StatelessWidget {
             return Dismissible(
               key: ValueKey('history_shot_${shot.id}'),
               direction: DismissDirection.endToStart,
-              confirmDismiss: (_) async {
-                final ok = await _confirmDelete(context, shot);
-                if (ok) {
-                  await deps.injectionRepository.deleteInjection(shot.id);
-                }
-                return ok;
-              },
+              confirmDismiss: (_) => _confirmDelete(context, shot),
+              onDismissed: (_) =>
+                  deps.injectionRepository.deleteInjection(shot.id),
               background: Container(
                 alignment: Alignment.centerRight,
                 padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -226,8 +221,8 @@ class HistoryScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '${shot.route.shortName} · '
-                                '${shot.injectionSite?.displayName ?? 'Site unspecified'}',
+                                '${copy.routeShortLabel(shot.route)} · '
+                                '${shot.injectionSite == null ? (copy.stealthMode ? 'Zone unspecified' : 'Site unspecified') : copy.siteDisplayName(shot.injectionSite)}',
                                 style: theme.textTheme.labelMedium?.copyWith(
                                   color: scheme.onSurface,
                                 ),

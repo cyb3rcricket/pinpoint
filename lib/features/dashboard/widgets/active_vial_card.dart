@@ -92,8 +92,10 @@ class ActiveVialCard extends StatelessWidget {
                   ),
                   child: Text(
                     copy.stealthMode
-                        ? '${vial.concentrationMgPerMl.toStringAsFixed(0)} mg/mL'
-                        : '${vial.ester.shortName} · ${vial.concentrationMgPerMl.toStringAsFixed(0)} mg/mL',
+                        ? copy.formatStrength(
+                            vial.concentrationMgPerMl.toStringAsFixed(0),
+                          )
+                        : '${vial.ester.shortName} · ${copy.formatStrength(vial.concentrationMgPerMl.toStringAsFixed(0))}',
                     style: AppTheme.tabular(
                       theme.textTheme.labelMedium?.copyWith(
                         fontWeight: FontWeight.w600,
@@ -120,7 +122,7 @@ class ActiveVialCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '${remaining.toStringAsFixed(2)} / ${total.toStringAsFixed(2)} mL est. remaining',
+                      copy.remainingVolumeText(remaining, total),
                       key: const Key('active_vial_remaining_text'),
                       overflow: TextOverflow.ellipsis,
                       style: AppTheme.tabular(
@@ -144,8 +146,10 @@ class ActiveVialCard extends StatelessWidget {
               ),
             ] else
               Text(
-                '${primary.totalDrawnMl.toStringAsFixed(2)} mL drawn across '
-                '${primary.injectionCount} ${primary.injectionCount == 1 ? 'use' : 'uses'}',
+                copy.drawnVolumeText(
+                  primary.totalDrawnMl,
+                  primary.injectionCount,
+                ),
                 style: AppTheme.tabular(
                   theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,

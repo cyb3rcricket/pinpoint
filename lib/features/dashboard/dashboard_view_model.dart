@@ -85,6 +85,7 @@ class DashboardViewModel extends ChangeNotifier {
   bool _vialsLoaded = false;
   PkProjectionResult? _projection;
 
+  DateTime? _subscribedAt;
   StreamSubscription<RegimenSettings>? _settingsSub;
   StreamSubscription<List<InjectionEvent>>? _eventsSub;
   StreamSubscription<Injection?>? _latestSub;
@@ -116,6 +117,12 @@ class DashboardViewModel extends ChangeNotifier {
 
   /// Re-evaluates the curve against the current [Clock] reading.
   void refreshNow() {
+    final subscribedAt = _subscribedAt;
+    if (subscribedAt != null &&
+        _clock().toUtc().difference(subscribedAt.toUtc()).abs() >=
+            const Duration(hours: 12)) {
+      _subscribeWindowEvents();
+    }
     _recomputeProjection();
     notifyListeners();
   }
@@ -151,18 +158,11 @@ class DashboardViewModel extends ChangeNotifier {
   void _subscribeWindowEvents() {
     _eventsSub?.cancel();
     final now = _clock();
-    // Pad the upper query bound by 1 day so wall-clock progression between
-    // stream subscriptions never misses newly logged shots.
+    _subscribedAt = now;
     final windowStart = now.subtract(_selectedRange.pastDuration);
-    final windowEnd = now.add(
-      _selectedRange.futureDuration + const Duration(days: 1),
-    );
 
     _eventsSub = _injectionRepository
-        .watchInjectionEventsForPkWindow(
-          windowStart: windowStart,
-          windowEnd: windowEnd,
-        )
+        .watchInjectionEventsForPkWindow(windowStart: windowStart)
         .listen((events) {
           _windowEvents = events;
           _recomputeProjection();
