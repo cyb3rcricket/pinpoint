@@ -51,6 +51,14 @@ final class LabComparison {
     required Iterable<InjectionEvent> injections,
     double baselinePgMl = 0.0,
   }) {
+    if (!actualPgMl.isFinite || actualPgMl < 0.0) {
+      throw ArgumentError.value(
+        actualPgMl,
+        'actualPgMl',
+        'Measured concentration must be finite and non-negative.',
+      );
+    }
+
     final predicted = PkModel.concentrationAt(
       injections: injections,
       at: drawnAt,

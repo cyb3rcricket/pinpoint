@@ -259,11 +259,17 @@ class ReminderService {
       return null;
     }
 
+    final rawIntervalDays = settings.intervalDays;
+    if (!rawIntervalDays.isFinite || rawIntervalDays <= 0.0) {
+      return null;
+    }
+    final clampedIntervalDays = rawIntervalDays.clamp(0.25, 3650.0);
+
     final minutes = settings.reminderMinutesFromMidnight.clamp(0, 1439);
     final hour = minutes ~/ 60;
     final minute = minutes % 60;
 
-    final intervalMicros = (settings.intervalDays * Duration.microsecondsPerDay)
+    final intervalMicros = (clampedIntervalDays * Duration.microsecondsPerDay)
         .round();
     final rawDueUtc = latestInjection.timestampUtc.add(
       Duration(microseconds: intervalMicros),
@@ -379,6 +385,8 @@ class ReminderSyncCoordinator {
   bool _latestLoaded = false;
   bool _started = false;
   bool _disposed = false;
+  Future<void> _syncQueue = Future<void>.value();
+  int _syncGeneration = 0;
 
   /// Starts listening to settings and latest injection streams.
   void start() {
@@ -399,30 +407,41 @@ class ReminderSyncCoordinator {
 
   /// Forces an immediate resync using the latest observed state.
   Future<void> syncNow() async {
+    if (_disposed) return;
     final settings = _settings ?? await _settingsRepository.getSettings();
     final latest = _latestLoaded
         ? _latestInjection
         : await _injectionRepository.watchLatestInjection().first;
-    _settings = settings;
-    _latestInjection = latest;
-    _latestLoaded = true;
-    await _reminderService.sync(
-      latestInjection: latest,
-      settings: settings,
-      now: _clock(),
-    );
+    if (_disposed) return;
+    _settings ??= settings;
+    if (!_latestLoaded) {
+      _latestInjection = latest;
+      _latestLoaded = true;
+    }
+    await _enqueueSync(_latestInjection, _settings!);
   }
 
   void _syncIfReady() {
     final settings = _settings;
     if (settings == null || !_latestLoaded || _disposed) return;
-    unawaited(
-      _reminderService.sync(
-        latestInjection: _latestInjection,
+    unawaited(_enqueueSync(_latestInjection, settings));
+  }
+
+  Future<void> _enqueueSync(
+    Injection? latestInjection,
+    RegimenSettings settings,
+  ) {
+    final generation = ++_syncGeneration;
+    final next = _syncQueue.catchError((Object _) {}).then((_) async {
+      if (_disposed || generation != _syncGeneration) return;
+      await _reminderService.sync(
+        latestInjection: latestInjection,
         settings: settings,
         now: _clock(),
-      ),
-    );
+      );
+    });
+    _syncQueue = next;
+    return next;
   }
 
   /// Stops stream subscriptions.

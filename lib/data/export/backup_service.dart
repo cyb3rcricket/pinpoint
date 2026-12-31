@@ -114,6 +114,18 @@ class BackupService {
   /// Minimum supported backup JSON schema version for import/upgrade.
   static const int minSupportedSchemaVersion = 1;
 
+  /// Minimum valid Dart [DateTime] epoch timestamp in milliseconds (`-8.64e15`).
+  static const int minDateTimeUtcMs = -8640000000000000;
+
+  /// Maximum valid Dart [DateTime] epoch timestamp in milliseconds (`+8.64e15`).
+  static const int maxDateTimeUtcMs = 8640000000000000;
+
+  /// Minimum supported dosing interval (`0.25` days) in backup payloads.
+  static const double minIntervalDays = 0.25;
+
+  /// Maximum supported dosing interval (`3650` days) in backup payloads.
+  static const double maxIntervalDays = 3650.0;
+
   /// Serializes all database tables into a versioned JSON-compatible map.
   Future<Map<String, Object?>> exportToMap({DateTime? exportedAt}) async {
     await _db.ensureDefaultSettings();
@@ -332,7 +344,11 @@ class BackupService {
       );
     }
 
-    final exportedAtUtcMs = _requireInt(decoded, 'exportedAtUtcMs', 'root');
+    final exportedAtUtcMs = _requireTimestampMs(
+      decoded,
+      'exportedAtUtcMs',
+      'root',
+    );
 
     final data = _requireMap(decoded, 'data', 'root');
     final settingsMap = _requireMap(data, 'regimenSettings', 'data');
@@ -436,6 +452,12 @@ class BackupService {
     final esterCode = _requireString(map, 'defaultEster', ctx);
     final defaultDoseMg = _requirePositiveDouble(map, 'defaultDoseMg', ctx);
     final intervalDays = _requirePositiveDouble(map, 'intervalDays', ctx);
+    if (intervalDays < minIntervalDays || intervalDays > maxIntervalDays) {
+      throw BackupFormatException(
+        'Expected "intervalDays" in $ctx to be in '
+        '$minIntervalDays..$maxIntervalDays, got $intervalDays.',
+      );
+    }
     final baselinePgMl = _requireNonNegativeDouble(map, 'baselinePgMl', ctx);
     final routeCode = _requireString(map, 'preferredRoute', ctx);
     final stealthMode = _requireBool(map, 'stealthMode', ctx);
@@ -490,7 +512,7 @@ class BackupService {
       ctx,
     );
     final totalVolume = _optionalPositiveDouble(map, 'totalVolumeMl', ctx);
-    final openedAtUtcMs = _optionalInt(map, 'openedAtUtcMs', ctx);
+    final openedAtUtcMs = _optionalTimestampMs(map, 'openedAtUtcMs', ctx);
     final isActive = _requireBool(map, 'isActive', ctx);
 
     return VialsCompanion(
@@ -510,7 +532,7 @@ class BackupService {
     Set<int> validVialIds,
   ) {
     final id = _requirePositiveInt(map, 'id', ctx);
-    final timestampUtcMs = _requireInt(map, 'timestampUtcMs', ctx);
+    final timestampUtcMs = _requireTimestampMs(map, 'timestampUtcMs', ctx);
     final esterCode = _requireString(map, 'ester', ctx);
     final doseMg = _requirePositiveDouble(map, 'doseMg', ctx);
     final drawnMl = _optionalPositiveDouble(map, 'drawnMl', ctx);
@@ -523,7 +545,7 @@ class BackupService {
     final routeCode = _requireString(map, 'route', ctx);
     final siteCode = _optionalString(map, 'injectionSite', ctx);
     final notes = _optionalString(map, 'notes', ctx) ?? '';
-    final createdAtUtcMs = _requireInt(map, 'createdAtUtcMs', ctx);
+    final createdAtUtcMs = _requireTimestampMs(map, 'createdAtUtcMs', ctx);
 
     return InjectionsCompanion(
       id: Value(id),
@@ -546,7 +568,7 @@ class BackupService {
     String ctx,
   ) {
     final id = _requirePositiveInt(map, 'id', ctx);
-    final drawnAtUtcMs = _requireInt(map, 'drawnAtUtcMs', ctx);
+    final drawnAtUtcMs = _requireTimestampMs(map, 'drawnAtUtcMs', ctx);
     final estradiolPgMl = _requireNonNegativeDouble(map, 'estradiolPgMl', ctx);
     final testosteroneNgDl = _optionalNonNegativeDouble(
       map,
@@ -686,6 +708,36 @@ class BackupService {
     if (val is! int) {
       throw BackupFormatException(
         'Expected integer or null for "$key" in $ctx.',
+      );
+    }
+    return val;
+  }
+
+  static int _requireTimestampMs(
+    Map<String, Object?> map,
+    String key,
+    String ctx,
+  ) {
+    final val = _requireInt(map, key, ctx);
+    if (val < minDateTimeUtcMs || val > maxDateTimeUtcMs) {
+      throw BackupFormatException(
+        'Timestamp "$key" in $ctx must be within '
+        '$minDateTimeUtcMs..$maxDateTimeUtcMs, got $val.',
+      );
+    }
+    return val;
+  }
+
+  static int? _optionalTimestampMs(
+    Map<String, Object?> map,
+    String key,
+    String ctx,
+  ) {
+    final val = _optionalInt(map, key, ctx);
+    if (val != null && (val < minDateTimeUtcMs || val > maxDateTimeUtcMs)) {
+      throw BackupFormatException(
+        'Timestamp "$key" in $ctx must be within '
+        '$minDateTimeUtcMs..$maxDateTimeUtcMs, got $val.',
       );
     }
     return val;

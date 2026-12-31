@@ -122,6 +122,25 @@ class _CheckInSheetState extends State<CheckInSheet> {
   }
 
   Future<void> _delete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete check-in?'),
+        content: Text('Remove check-in for ${widget.dateKey}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     await AppScope.of(
       context,
     ).checkInRepository.deleteCheckInByDateKey(widget.dateKey);

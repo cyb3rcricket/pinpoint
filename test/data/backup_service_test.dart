@@ -349,6 +349,52 @@ void main() {
               },
             ];
           }),
+          // 8. Out-of-range timestampUtcMs (> 8640000000000000)
+          encodeModified((r) {
+            final data = r['data']! as Map<String, Object?>;
+            final injs = data['injections']! as List<Object?>;
+            (injs.first! as Map<String, Object?>)['timestampUtcMs'] =
+                8640000000000001;
+          }),
+          // 9. Out-of-range createdAtUtcMs (< -8640000000000000)
+          encodeModified((r) {
+            final data = r['data']! as Map<String, Object?>;
+            final injs = data['injections']! as List<Object?>;
+            (injs.first! as Map<String, Object?>)['createdAtUtcMs'] =
+                -8640000000000001;
+          }),
+          // 10. Out-of-range openedAtUtcMs
+          encodeModified((r) {
+            final data = r['data']! as Map<String, Object?>;
+            final vials = data['vials']! as List<Object?>;
+            (vials.first! as Map<String, Object?>)['openedAtUtcMs'] =
+                8640000000000001;
+          }),
+          // 11. Out-of-range drawnAtUtcMs
+          encodeModified((r) {
+            final data = r['data']! as Map<String, Object?>;
+            data['labResults'] = <Object?>[
+              <String, Object?>{
+                'id': 1,
+                'drawnAtUtcMs': 8640000000000001,
+                'estradiolPgMl': 200.0,
+                'testosteroneNgDl': null,
+                'isTroughDraw': true,
+                'notes': '',
+              },
+            ];
+          }),
+          // 12. Extreme intervalDays (1e12 and < 0.25)
+          encodeModified((r) {
+            final data = r['data']! as Map<String, Object?>;
+            final s = data['regimenSettings']! as Map<String, Object?>;
+            s['intervalDays'] = 1e12;
+          }),
+          encodeModified((r) {
+            final data = r['data']! as Map<String, Object?>;
+            final s = data['regimenSettings']! as Map<String, Object?>;
+            s['intervalDays'] = 0.1;
+          }),
         ];
 
         for (final badJson in invalidPayloads) {
