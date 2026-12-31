@@ -213,10 +213,18 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
       );
     }
 
+    final obscured = _isLocked || _showCurtain;
     return Stack(
       children: [
-        widget.child,
-        if (_isLocked || _showCurtain)
+        ExcludeSemantics(
+          excluding: obscured,
+          child: Focus(
+            canRequestFocus: false,
+            descendantsAreFocusable: !obscured,
+            child: AbsorbPointer(absorbing: obscured, child: widget.child),
+          ),
+        ),
+        if (obscured)
           Positioned.fill(
             key: Key(_isLocked ? 'app_lock_overlay' : 'app_lock_curtain'),
             child: BackdropFilter(

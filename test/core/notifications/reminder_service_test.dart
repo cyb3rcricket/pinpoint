@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pinpoint/core/notifications/reminder_service.dart';
@@ -18,6 +20,11 @@ class _FakeNotificationClient implements ReminderNotificationClient {
   final List<int> cancelled = [];
   bool permissionResult = true;
 
+  Completer<void>? scheduleGate;
+  Completer<void>? scheduleEntered;
+  int inFlight = 0;
+  int maxInFlight = 0;
+
   @override
   Future<void> initialize() async {}
 
@@ -26,12 +33,29 @@ class _FakeNotificationClient implements ReminderNotificationClient {
 
   @override
   Future<void> schedule(int id, ReminderPlan plan) async {
-    scheduled.add((id, plan));
+    inFlight++;
+    if (inFlight > maxInFlight) maxInFlight = inFlight;
+    scheduleEntered?.complete();
+    scheduleEntered = null;
+    if (scheduleGate != null) {
+      await scheduleGate!.future;
+    }
+    try {
+      scheduled.add((id, plan));
+    } finally {
+      inFlight--;
+    }
   }
 
   @override
   Future<void> cancel(int id) async {
-    cancelled.add(id);
+    inFlight++;
+    if (inFlight > maxInFlight) maxInFlight = inFlight;
+    try {
+      cancelled.add(id);
+    } finally {
+      inFlight--;
+    }
   }
 }
 
@@ -165,6 +189,105 @@ void main() {
             caseSensitive: false,
           ).hasMatch('${stealthPlan.title} ${stealthPlan.body}'),
           isFalse,
+        );
+
+        await coordinator.dispose();
+      },
+    );
+
+    test(
+      'computeNextReminder guards non-finite/non-positive and clamps extreme intervalDays',
+      () async {
+        final nowUtc = DateTime.utc(2026, 6, 15, 8, 0);
+        await injectionRepo.logInjection(
+          timestamp: nowUtc.subtract(const Duration(days: 1)),
+          ester: EstradiolEster.een,
+          doseMg: 5.0,
+          route: AdministrationRoute.subq,
+        );
+        final latest = (await injectionRepo.getAllInjections()).last;
+        await settingsRepo.updateSettings(remindersEnabled: true);
+        final base = await settingsRepo.getSettings();
+
+        expect(
+          ReminderService.computeNextReminder(
+            latestInjection: latest,
+            settings: base.copyWith(intervalDays: double.nan),
+            now: nowUtc,
+          ),
+          isNull,
+        );
+        expect(
+          ReminderService.computeNextReminder(
+            latestInjection: latest,
+            settings: base.copyWith(intervalDays: 0.0),
+            now: nowUtc,
+          ),
+          isNull,
+        );
+
+        final extremePlan = ReminderService.computeNextReminder(
+          latestInjection: latest,
+          settings: base.copyWith(intervalDays: 1e12),
+          now: nowUtc,
+        );
+        expect(extremePlan, isNotNull);
+        expect(extremePlan!.scheduledAtUtc.isAfter(nowUtc), isTrue);
+      },
+    );
+
+    test(
+      'ReminderSyncCoordinator processes rapid concurrent emissions in order and settles on latest snapshot',
+      () async {
+        final fakeNow = DateTime(2026, 6, 15, 8, 0).toUtc();
+        final gate = Completer<void>();
+        final entered = Completer<void>();
+        final client = _FakeNotificationClient()
+          ..scheduleGate = gate
+          ..scheduleEntered = entered;
+        final service = ReminderService(client: client);
+        final coordinator = ReminderSyncCoordinator(
+          reminderService: service,
+          settingsRepository: settingsRepo,
+          injectionRepository: injectionRepo,
+          clock: () => fakeNow,
+        );
+
+        await injectionRepo.logInjection(
+          timestamp: fakeNow.subtract(const Duration(days: 2)),
+          ester: EstradiolEster.een,
+          doseMg: 5.0,
+          route: AdministrationRoute.subq,
+        );
+        await settingsRepo.updateSettings(
+          remindersEnabled: true,
+          reminderMinutesFromMidnight: 540,
+          defaultDoseMg: 5.0,
+          stealthMode: false,
+        );
+
+        coordinator.start();
+        await entered.future;
+
+        // While sync #1 is in flight, emit rapid updates in sequence.
+        await settingsRepo.updateSettings(defaultDoseMg: 6.0);
+        await settingsRepo.updateSettings(
+          defaultDoseMg: 7.5,
+          stealthMode: true,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        // Release gate -> serialized queue runs without overlapping and settles on latest.
+        client.scheduleGate = null;
+        gate.complete();
+        await coordinator.syncNow();
+
+        expect(client.maxInFlight, equals(1));
+        expect(client.scheduled, isNotEmpty);
+        expect(client.scheduled.last.$2.title, equals('Pinpoint'));
+        expect(
+          client.scheduled.last.$2.body,
+          equals('Scheduled check-in reminder.'),
         );
 
         await coordinator.dispose();

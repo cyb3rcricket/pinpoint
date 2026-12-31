@@ -63,5 +63,19 @@ void main() {
       expect(LabComparison.formatPercentDelta(double.nan), equals('—'));
       expect(LabComparison.formatPercentDelta(double.infinity), equals('—'));
     });
+
+    test('throws ArgumentError on negative, NaN, or infinite actualPgMl', () {
+      final drawTime = DateTime.utc(2026, 6, 1);
+      for (final invalid in [-1.0, double.nan, double.infinity]) {
+        expect(
+          () => LabComparison.evaluate(
+            actualPgMl: invalid,
+            drawnAt: drawTime,
+            injections: const [],
+          ),
+          throwsArgumentError,
+        );
+      }
+    });
   });
 }

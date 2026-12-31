@@ -170,30 +170,50 @@ class _LogLabSheetState extends State<LogLabSheet> {
 
     final repo = AppScope.of(context).labResultRepository;
     final existing = widget.existingLab;
+    var saved = false;
 
-    if (existing == null) {
-      await repo.logLabResult(
-        drawnAt: _drawnAt,
-        estradiolPgMl: estradiolPgMl,
-        testosteroneNgDl: testosteroneNgDl,
-        isTroughDraw: _isTroughDraw,
-        notes: _notesController.text.trim(),
-      );
-    } else {
-      await repo.updateLabResult(
-        LabResult(
-          id: existing.id,
-          drawnAtUtcMs: _drawnAt.toUtc().millisecondsSinceEpoch,
+    try {
+      if (existing == null) {
+        await repo.logLabResult(
+          drawnAt: _drawnAt,
           estradiolPgMl: estradiolPgMl,
           testosteroneNgDl: testosteroneNgDl,
           isTroughDraw: _isTroughDraw,
           notes: _notesController.text.trim(),
-        ),
-      );
-    }
+        );
+      } else {
+        await repo.updateLabResult(
+          LabResult(
+            id: existing.id,
+            drawnAtUtcMs: _drawnAt.toUtc().millisecondsSinceEpoch,
+            estradiolPgMl: estradiolPgMl,
+            testosteroneNgDl: testosteroneNgDl,
+            isTroughDraw: _isTroughDraw,
+            notes: _notesController.text.trim(),
+          ),
+        );
+      }
 
-    if (!mounted) return;
-    Navigator.of(context).pop(true);
+      saved = true;
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on ArgumentError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorText = e.message?.toString() ?? 'Invalid input.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorText = 'Could not save result. Please try again.';
+      });
+    } finally {
+      if (!saved && mounted) {
+        setState(() {
+          _saving = false;
+        });
+      }
+    }
   }
 
   @override

@@ -58,10 +58,22 @@ class _AppLockCardState extends State<AppLockCard> {
       return;
     }
 
-    final ok = await service.authenticate(
-      reason: targetEnabled
-          ? 'Confirm identity to enable App Lock'
-          : 'Confirm identity to disable App Lock',
+    if (!targetEnabled) {
+      final available = await service.isAuthAvailable();
+      if (!mounted) return;
+      if (!available) {
+        setState(() => _available = false);
+        await service.setLockEnabled(false);
+        return;
+      }
+    }
+
+    final ok = await service.runWithoutRelocking(
+      () => service.authenticate(
+        reason: targetEnabled
+            ? 'Confirm identity to enable App Lock'
+            : 'Confirm identity to disable App Lock',
+      ),
     );
     if (!mounted) return;
 

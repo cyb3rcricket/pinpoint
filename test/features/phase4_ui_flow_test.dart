@@ -11,6 +11,7 @@ import 'package:drift/native.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pinpoint/core/di/app_scope.dart';
 import 'package:pinpoint/core/notifications/reminder_service.dart';
@@ -25,8 +26,11 @@ import 'package:pinpoint/data/db/app_database.dart';
 import 'package:pinpoint/data/models/administration_route.dart';
 import 'package:pinpoint/data/models/app_theme_preference.dart';
 import 'package:pinpoint/data/models/injection_site.dart';
+import 'package:pinpoint/features/check_ins/check_in_sheet.dart';
 import 'package:pinpoint/features/dashboard/widgets/hormone_chart_card.dart';
+import 'package:pinpoint/features/labs/log_lab_sheet.dart';
 import 'package:pinpoint/features/log_shot/widgets/body_site_picker.dart';
+import 'package:pinpoint/features/regimen/widgets/app_lock_card.dart';
 import 'package:pinpoint/main.dart';
 
 class _InMemoryLockStore implements LockPreferenceStore {
@@ -67,12 +71,17 @@ class _NoopReminderClient implements ReminderNotificationClient {
 }
 
 class _FakeBiometricAuthenticator implements BiometricAuthenticator {
-  _FakeBiometricAuthenticator({this.available = true, this.succeeds = true});
+  _FakeBiometricAuthenticator({
+    this.available = true,
+    this.succeeds = true,
+    this.onAuthenticate,
+  });
 
   bool available;
   bool succeeds;
   int authCalls = 0;
   Completer<bool>? authCompleter;
+  void Function()? onAuthenticate;
 
   @override
   Future<bool> isAuthAvailable() async => available;
@@ -80,6 +89,7 @@ class _FakeBiometricAuthenticator implements BiometricAuthenticator {
   @override
   Future<bool> authenticate({required String reason}) async {
     authCalls++;
+    onAuthenticate?.call();
     if (authCompleter != null) {
       return authCompleter!.future;
     }
@@ -500,6 +510,278 @@ void main() {
         expect(find.byKey(const Key('app_lock_overlay')), findsNothing);
 
         service.dispose();
+      },
+    );
+
+    testWidgets(
+      'AppLockCard wraps authenticate() in runWithoutRelocking when available and disables cleanly when isAuthAvailable() == false',
+      (WidgetTester tester) async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        final store = _InMemoryLockStore(initialEnabled: true);
+        late AppLockService service;
+        bool? relockSuppressedDuringAuth;
+
+        final auth = _FakeBiometricAuthenticator(
+          available: true,
+          succeeds: true,
+          onAuthenticate: () {
+            relockSuppressedDuringAuth = service.isRelockSuppressed;
+          },
+        );
+        service = AppLockService(store: store, authenticator: auth);
+        await service.isLockEnabled();
+
+        final deps = AppDependencies.fromDatabase(
+          db,
+          clock: () => fixedNow,
+          reminderService: ReminderService(client: _NoopReminderClient()),
+          appLockService: service,
+        );
+
+        try {
+          // 1. Available == true: disabling wraps authenticate() in runWithoutRelocking.
+          await tester.pumpWidget(
+            AppScope(
+              dependencies: deps,
+              child: const MaterialApp(
+                home: Scaffold(
+                  body: AppLockCard(copy: StealthCopy(stealthMode: false)),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.byKey(const Key('app_lock_switch')));
+          await tester.pumpAndSettle();
+
+          expect(auth.authCalls, equals(1));
+          expect(relockSuppressedDuringAuth, isTrue);
+          expect(service.isRelockSuppressed, isFalse);
+          expect(await service.isLockEnabled(), isFalse);
+
+          // 2. Re-enable while available, then hardware becomes unavailable:
+          // toggling OFF must still disable without calling authenticate().
+          await service.setLockEnabled(true);
+          auth.available = false;
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+          await tester.pumpWidget(
+            AppScope(
+              dependencies: deps,
+              child: const MaterialApp(
+                home: Scaffold(
+                  body: AppLockCard(copy: StealthCopy(stealthMode: false)),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.byKey(const Key('app_lock_switch')));
+          await tester.pumpAndSettle();
+
+          expect(auth.authCalls, equals(1));
+          expect(await service.isLockEnabled(), isFalse);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(seconds: 1));
+          await deps.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'AppLockGate excludes semantics and focus on child while locked',
+      (WidgetTester tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+
+        final store = _InMemoryLockStore(initialEnabled: true);
+        final auth = _FakeBiometricAuthenticator(
+          available: true,
+          succeeds: true,
+        )..authCompleter = Completer<bool>();
+        final service = AppLockService(store: store, authenticator: auth);
+        final childButtonFocus = FocusNode(debugLabel: 'child_secret_button');
+
+        try {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: AppLockGate(
+                lockService: service,
+                child: Scaffold(
+                  body: Column(
+                    children: [
+                      const Text('SECRET_DASHBOARD'),
+                      ElevatedButton(
+                        focusNode: childButtonFocus,
+                        onPressed: () {},
+                        child: const Text('Secret Action'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          await tester.pump();
+
+          expect(find.byKey(const Key('app_lock_overlay')), findsOneWidget);
+          expect(find.bySemanticsLabel('SECRET_DASHBOARD'), findsNothing);
+          expect(find.bySemanticsLabel('Secret Action'), findsNothing);
+          expect(childButtonFocus.canRequestFocus, isFalse);
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(childButtonFocus.hasFocus, isFalse);
+
+          // Unlock -> semantics and focus on child are restored.
+          auth.authCompleter!.complete(true);
+          await tester.pumpAndSettle();
+
+          expect(find.byKey(const Key('app_lock_overlay')), findsNothing);
+          expect(find.bySemanticsLabel('SECRET_DASHBOARD'), findsOneWidget);
+          expect(childButtonFocus.canRequestFocus, isTrue);
+        } finally {
+          childButtonFocus.dispose();
+          semanticsHandle.dispose();
+          service.dispose();
+        }
+      },
+    );
+
+    testWidgets('LogLabSheet resets saving state when repository save throws', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(430, 1400);
+      tester.view.devicePixelRatio = 1.0;
+
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      final deps = AppDependencies.fromDatabase(
+        db,
+        clock: () => fixedNow,
+        reminderService: ReminderService(client: _NoopReminderClient()),
+        appLockService: AppLockService(
+          store: _InMemoryLockStore(),
+          authenticator: _FakeBiometricAuthenticator(available: true),
+        ),
+      );
+
+      try {
+        await tester.pumpWidget(
+          AppScope(
+            dependencies: deps,
+            child: MaterialApp(
+              home: Scaffold(
+                body: Builder(
+                  builder: (ctx) => Center(
+                    child: ElevatedButton(
+                      key: const Key('open_log_lab_sheet'),
+                      onPressed: () => LogLabSheet.show(ctx),
+                      child: const Text('Open'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('open_log_lab_sheet')));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('lab_estradiol_field')),
+          '220',
+        );
+        // Close database before saving so repository call throws.
+        await db.close();
+
+        final saveFinder = find.byKey(const Key('save_lab_button'));
+        await tester.ensureVisible(saveFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(saveFinder);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Could not save result. Please try again.'),
+          findsOneWidget,
+        );
+        final button = tester.widget<ButtonStyleButton>(saveFinder);
+        expect(button.onPressed, isNotNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 1));
+        await deps.dispose();
+        tester.view.reset();
+      }
+    });
+
+    testWidgets(
+      'CheckInSheet delete icon requires confirmation dialog before deleting',
+      (WidgetTester tester) async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        final deps = AppDependencies.fromDatabase(
+          db,
+          clock: () => fixedNow,
+          reminderService: ReminderService(client: _NoopReminderClient()),
+          appLockService: AppLockService(
+            store: _InMemoryLockStore(),
+            authenticator: _FakeBiometricAuthenticator(available: true),
+          ),
+        );
+
+        try {
+          await deps.checkInRepository.upsertCheckIn(
+            dateKey: '2026-06-15',
+            moodScore: 4,
+          );
+          final existing = await deps.checkInRepository.getCheckInForDate(
+            '2026-06-15',
+          );
+
+          await tester.pumpWidget(
+            AppScope(
+              dependencies: deps,
+              child: MaterialApp(
+                home: Scaffold(
+                  body: CheckInSheet(
+                    dateKey: '2026-06-15',
+                    existingCheckIn: existing,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Tap trash icon -> confirmation dialog appears; Cancel keeps record.
+          await tester.tap(find.byKey(const Key('delete_check_in_button')));
+          await tester.pumpAndSettle();
+          expect(find.text('Delete check-in?'), findsOneWidget);
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+          expect(
+            await deps.checkInRepository.getCheckInForDate('2026-06-15'),
+            isNotNull,
+          );
+
+          // Tap trash icon -> confirm Delete removes record.
+          await tester.tap(find.byKey(const Key('delete_check_in_button')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Delete'));
+          await tester.pumpAndSettle();
+          expect(
+            await deps.checkInRepository.getCheckInForDate('2026-06-15'),
+            isNull,
+          );
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(seconds: 1));
+          await deps.dispose();
+        }
       },
     );
   });
