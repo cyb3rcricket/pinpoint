@@ -4,6 +4,7 @@ import 'package:pinpoint/core/pk/unit_converters.dart';
 
 import '../db/app_database.dart';
 import '../models/administration_route.dart';
+import '../models/app_theme_preference.dart';
 
 /// Repository managing the singleton [RegimenSettings] configuration row
 /// (`id = 1`).
@@ -42,6 +43,9 @@ class SettingsRepository {
     double? baselinePgMl,
     AdministrationRoute? preferredRoute,
     bool? stealthMode,
+    AppThemePreference? themeMode,
+    bool? remindersEnabled,
+    int? reminderMinutesFromMidnight,
   }) async {
     if (defaultDoseMg != null) {
       _validatePositiveFinite(defaultDoseMg, 'defaultDoseMg');
@@ -51,6 +55,15 @@ class SettingsRepository {
     }
     if (baselinePgMl != null) {
       _validateNonNegativeFinite(baselinePgMl, 'baselinePgMl');
+    }
+    if (reminderMinutesFromMidnight != null &&
+        (reminderMinutesFromMidnight < 0 ||
+            reminderMinutesFromMidnight > 1439)) {
+      throw ArgumentError.value(
+        reminderMinutesFromMidnight,
+        'reminderMinutesFromMidnight',
+        'Must be between 0 and 1439 inclusive.',
+      );
     }
 
     await _db.ensureDefaultSettings();
@@ -78,6 +91,13 @@ class SettingsRepository {
             : const Value.absent(),
         stealthMode: stealthMode != null
             ? Value(stealthMode)
+            : const Value.absent(),
+        themeMode: themeMode != null ? Value(themeMode) : const Value.absent(),
+        remindersEnabled: remindersEnabled != null
+            ? Value(remindersEnabled)
+            : const Value.absent(),
+        reminderMinutesFromMidnight: reminderMinutesFromMidnight != null
+            ? Value(reminderMinutesFromMidnight)
             : const Value.absent(),
       ),
     );

@@ -8,6 +8,7 @@ import 'package:pinpoint/core/pk/unit_converters.dart';
 import '../db/app_database.dart';
 import '../db/converters.dart';
 import '../models/administration_route.dart';
+import '../models/app_theme_preference.dart';
 import '../models/injection_site.dart';
 import '../repositories/check_in_repository.dart';
 
@@ -47,6 +48,56 @@ class BackupImportSummary {
   final int checkInsImported;
 }
 
+/// Read-only preview returned by [BackupService.inspectBackupJson] after full
+/// pre-flight validation and before mutating the local database.
+class BackupPreviewSummary {
+  /// Creates an immutable [BackupPreviewSummary].
+  const BackupPreviewSummary({
+    required this.schemaVersion,
+    required this.exportedAtUtcMs,
+    required this.vialsCount,
+    required this.injectionsCount,
+    required this.labResultsCount,
+    required this.checkInsCount,
+  });
+
+  /// Schema version declared by the backup payload (`1` or `2`).
+  final int schemaVersion;
+
+  /// Export timestamp in UTC epoch milliseconds (`ms`).
+  final int exportedAtUtcMs;
+
+  /// Validated count of vial rows in the backup.
+  final int vialsCount;
+
+  /// Validated count of injection rows in the backup.
+  final int injectionsCount;
+
+  /// Validated count of lab result rows in the backup.
+  final int labResultsCount;
+
+  /// Validated count of check-in rows in the backup.
+  final int checkInsCount;
+}
+
+class _ParsedBackup {
+  const _ParsedBackup({
+    required this.preview,
+    required this.settings,
+    required this.vials,
+    required this.injections,
+    required this.labResults,
+    required this.checkIns,
+  });
+
+  final BackupPreviewSummary preview;
+  final RegimenSettingsTableCompanion settings;
+  final List<VialsCompanion> vials;
+  final List<InjectionsCompanion> injections;
+  final List<LabResultsCompanion> labResults;
+  final List<CheckInsCompanion> checkIns;
+}
+
 /// Schema-versioned local JSON export and atomic replace-all restore service.
 class BackupService {
   /// Creates a [BackupService] operating on [db].
@@ -57,8 +108,11 @@ class BackupService {
   /// Canonical backup application identifier.
   static const String appIdentifier = 'fun.tommi.pinpoint';
 
-  /// Supported backup JSON schema version.
-  static const int currentSchemaVersion = 1;
+  /// Current exported backup JSON schema version.
+  static const int currentSchemaVersion = 2;
+
+  /// Minimum supported backup JSON schema version for import/upgrade.
+  static const int minSupportedSchemaVersion = 1;
 
   /// Serializes all database tables into a versioned JSON-compatible map.
   Future<Map<String, Object?>> exportToMap({DateTime? exportedAt}) async {
@@ -97,6 +151,9 @@ class BackupService {
           'baselinePgMl': settings.baselinePgMl,
           'preferredRoute': settings.preferredRoute.code,
           'stealthMode': settings.stealthMode,
+          'themeMode': settings.themeMode.code,
+          'remindersEnabled': settings.remindersEnabled,
+          'reminderMinutesFromMidnight': settings.reminderMinutesFromMidnight,
         },
         'vials': vials
             .map(
@@ -186,14 +243,67 @@ class BackupService {
     return importFromJsonString(rawJson);
   }
 
+  /// Validates [rawJson] completely in memory without mutating SQLite and
+  /// returns its metadata and record counts for a pre-restore confirmation
+  /// dialog.
+  ///
+  /// Throws a [BackupFormatException] if the payload is malformed or invalid.
+  BackupPreviewSummary inspectBackupJson(String rawJson) {
+    return _validateAndParse(rawJson).preview;
+  }
+
   /// Validates [rawJson] completely in memory and then replaces all local
   /// database tables inside a single atomic transaction.
   ///
+  /// Accepts both `schemaVersion: 1` (upgrading missing v2 settings fields to
+  /// defaults) and `schemaVersion: 2`.
+  ///
   /// Throws a [BackupFormatException] before performing any database writes if
-  /// the JSON syntax, `schemaVersion`, field types, enum codes, numeric bounds
-  /// (including `doseMg > 0` and `drawnMl > 0` when non-null), or foreign-key
+  /// the JSON syntax, `app`, `schemaVersion`, field types, enum codes, numeric
+  /// bounds (including `doseMg > 0`, `drawnMl > 0` when non-null, and
+  /// `reminderMinutesFromMidnight` in `0..1439` for v2), or foreign-key
   /// references are invalid.
   Future<BackupImportSummary> importFromJsonString(String rawJson) async {
+    final parsed = _validateAndParse(rawJson);
+
+    // All validation passed — execute atomic replace-all restore.
+    await _db.transaction(() async {
+      // Delete children before parents (`injections` references `vials`).
+      await _db.delete(_db.injections).go();
+      await _db.delete(_db.vials).go();
+      await _db.delete(_db.labResults).go();
+      await _db.delete(_db.checkIns).go();
+
+      await _db.batch((b) {
+        if (parsed.vials.isNotEmpty) {
+          b.insertAll(_db.vials, parsed.vials);
+        }
+        if (parsed.injections.isNotEmpty) {
+          b.insertAll(_db.injections, parsed.injections);
+        }
+        if (parsed.labResults.isNotEmpty) {
+          b.insertAll(_db.labResults, parsed.labResults);
+        }
+        if (parsed.checkIns.isNotEmpty) {
+          b.insertAll(_db.checkIns, parsed.checkIns);
+        }
+      });
+
+      // Safely upsert the singleton regimen_settings row (`id = 1`).
+      await _db
+          .into(_db.regimenSettingsTable)
+          .insertOnConflictUpdate(parsed.settings);
+    });
+
+    return BackupImportSummary(
+      vialsImported: parsed.vials.length,
+      injectionsImported: parsed.injections.length,
+      labResultsImported: parsed.labResults.length,
+      checkInsImported: parsed.checkIns.length,
+    );
+  }
+
+  static _ParsedBackup _validateAndParse(String rawJson) {
     final Object? decoded;
     try {
       decoded = jsonDecode(rawJson);
@@ -214,15 +324,15 @@ class BackupService {
     }
 
     final schemaVersion = _requireInt(decoded, 'schemaVersion', 'root');
-    if (schemaVersion != currentSchemaVersion) {
+    if (schemaVersion < minSupportedSchemaVersion ||
+        schemaVersion > currentSchemaVersion) {
       throw BackupFormatException(
         'Unsupported backup schemaVersion: $schemaVersion '
-        '(expected $currentSchemaVersion).',
+        '(expected $minSupportedSchemaVersion..$currentSchemaVersion).',
       );
     }
 
-    // Required top-level timestamp check.
-    _requireInt(decoded, 'exportedAtUtcMs', 'root');
+    final exportedAtUtcMs = _requireInt(decoded, 'exportedAtUtcMs', 'root');
 
     final data = _requireMap(decoded, 'data', 'root');
     final settingsMap = _requireMap(data, 'regimenSettings', 'data');
@@ -231,8 +341,11 @@ class BackupService {
     final labResultsList = _requireList(data, 'labResults', 'data');
     final checkInsList = _requireList(data, 'checkIns', 'data');
 
-    // 1. Validate regimenSettings.
-    final parsedSettings = _parseSettings(settingsMap);
+    // 1. Validate regimenSettings (upgrading v1 defaults cleanly).
+    final parsedSettings = _parseSettings(
+      settingsMap,
+      schemaVersion: schemaVersion,
+    );
 
     // 2. Validate vials and collect valid IDs for FK verification.
     final parsedVials = <VialsCompanion>[];
@@ -297,46 +410,27 @@ class BackupService {
       parsedCheckIns.add(checkIn);
     }
 
-    // All validation passed — execute atomic replace-all restore.
-    await _db.transaction(() async {
-      // Delete children before parents (`injections` references `vials`).
-      await _db.delete(_db.injections).go();
-      await _db.delete(_db.vials).go();
-      await _db.delete(_db.labResults).go();
-      await _db.delete(_db.checkIns).go();
-
-      await _db.batch((b) {
-        if (parsedVials.isNotEmpty) {
-          b.insertAll(_db.vials, parsedVials);
-        }
-        if (parsedInjections.isNotEmpty) {
-          b.insertAll(_db.injections, parsedInjections);
-        }
-        if (parsedLabResults.isNotEmpty) {
-          b.insertAll(_db.labResults, parsedLabResults);
-        }
-        if (parsedCheckIns.isNotEmpty) {
-          b.insertAll(_db.checkIns, parsedCheckIns);
-        }
-      });
-
-      // Safely upsert the singleton regimen_settings row (`id = 1`).
-      await _db
-          .into(_db.regimenSettingsTable)
-          .insertOnConflictUpdate(parsedSettings);
-    });
-
-    return BackupImportSummary(
-      vialsImported: parsedVials.length,
-      injectionsImported: parsedInjections.length,
-      labResultsImported: parsedLabResults.length,
-      checkInsImported: parsedCheckIns.length,
+    return _ParsedBackup(
+      preview: BackupPreviewSummary(
+        schemaVersion: schemaVersion,
+        exportedAtUtcMs: exportedAtUtcMs,
+        vialsCount: parsedVials.length,
+        injectionsCount: parsedInjections.length,
+        labResultsCount: parsedLabResults.length,
+        checkInsCount: parsedCheckIns.length,
+      ),
+      settings: parsedSettings,
+      vials: parsedVials,
+      injections: parsedInjections,
+      labResults: parsedLabResults,
+      checkIns: parsedCheckIns,
     );
   }
 
   static RegimenSettingsTableCompanion _parseSettings(
-    Map<String, Object?> map,
-  ) {
+    Map<String, Object?> map, {
+    required int schemaVersion,
+  }) {
     const ctx = 'data.regimenSettings';
     final unitSymbol = _requireString(map, 'displayUnit', ctx);
     final esterCode = _requireString(map, 'defaultEster', ctx);
@@ -345,6 +439,28 @@ class BackupService {
     final baselinePgMl = _requireNonNegativeDouble(map, 'baselinePgMl', ctx);
     final routeCode = _requireString(map, 'preferredRoute', ctx);
     final stealthMode = _requireBool(map, 'stealthMode', ctx);
+
+    AppThemePreference themeMode = AppThemePreference.system;
+    bool remindersEnabled = false;
+    int reminderMinutesFromMidnight = 540;
+
+    if (schemaVersion >= 2) {
+      final themeCode = _requireString(map, 'themeMode', ctx);
+      themeMode = _parseThemeMode(themeCode, '$ctx.themeMode');
+      remindersEnabled = _requireBool(map, 'remindersEnabled', ctx);
+      reminderMinutesFromMidnight = _requireInt(
+        map,
+        'reminderMinutesFromMidnight',
+        ctx,
+      );
+      if (reminderMinutesFromMidnight < 0 ||
+          reminderMinutesFromMidnight > 1439) {
+        throw BackupFormatException(
+          'Expected "reminderMinutesFromMidnight" in $ctx to be in 0..1439, '
+          'got $reminderMinutesFromMidnight.',
+        );
+      }
+    }
 
     return RegimenSettingsTableCompanion(
       id: const Value(AppDatabase.singletonSettingsId),
@@ -355,6 +471,9 @@ class BackupService {
       baselinePgMl: Value(baselinePgMl),
       preferredRoute: Value(_parseRoute(routeCode, '$ctx.preferredRoute')),
       stealthMode: Value(stealthMode),
+      themeMode: Value(themeMode),
+      remindersEnabled: Value(remindersEnabled),
+      reminderMinutesFromMidnight: Value(reminderMinutesFromMidnight),
     );
   }
 
@@ -700,6 +819,16 @@ class BackupService {
     } on ArgumentError {
       throw BackupFormatException(
         'Unknown ConcentrationUnit "$symbol" at $ctx.',
+      );
+    }
+  }
+
+  static AppThemePreference _parseThemeMode(String code, String ctx) {
+    try {
+      return AppThemePreference.fromCode(code);
+    } on ArgumentError {
+      throw BackupFormatException(
+        'Unknown AppThemePreference "$code" at $ctx.',
       );
     }
   }

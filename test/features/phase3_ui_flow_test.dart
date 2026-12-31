@@ -3,15 +3,47 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pinpoint/core/di/app_scope.dart';
+import 'package:pinpoint/core/notifications/reminder_service.dart';
 import 'package:pinpoint/core/pk/pk_model.dart';
 import 'package:pinpoint/core/pk/pk_projection.dart';
 import 'package:pinpoint/core/pk/unit_converters.dart';
+import 'package:pinpoint/core/security/app_lock_service.dart';
 import 'package:pinpoint/core/theme/stealth_copy.dart';
 import 'package:pinpoint/data/db/app_database.dart';
 import 'package:pinpoint/data/models/administration_route.dart';
 import 'package:pinpoint/data/models/injection_site.dart';
 import 'package:pinpoint/features/dashboard/widgets/hormone_chart_card.dart';
 import 'package:pinpoint/main.dart';
+
+class _NoopLockStore implements LockPreferenceStore {
+  @override
+  Future<String?> read(String key) async => 'false';
+
+  @override
+  Future<void> write(String key, String value) async {}
+}
+
+class _NoopAuth implements BiometricAuthenticator {
+  @override
+  Future<bool> isAuthAvailable() async => false;
+
+  @override
+  Future<bool> authenticate({required String reason}) async => false;
+}
+
+class _NoopReminderClient implements ReminderNotificationClient {
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<bool> requestPermissions() async => true;
+
+  @override
+  Future<void> schedule(int id, ReminderPlan plan) async {}
+
+  @override
+  Future<void> cancel(int id) async {}
+}
 
 void main() {
   final fixedNow = DateTime.utc(2026, 6, 15, 12, 0);
@@ -69,7 +101,15 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
 
       final db = AppDatabase.forTesting(NativeDatabase.memory());
-      final deps = AppDependencies.fromDatabase(db, clock: () => fixedNow);
+      final deps = AppDependencies.fromDatabase(
+        db,
+        clock: () => fixedNow,
+        reminderService: ReminderService(client: _NoopReminderClient()),
+        appLockService: AppLockService(
+          store: _NoopLockStore(),
+          authenticator: _NoopAuth(),
+        ),
+      );
 
       try {
         await body(deps);

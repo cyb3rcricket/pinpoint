@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:pinpoint/core/di/app_scope.dart';
+import 'package:pinpoint/core/security/app_lock_gate.dart';
 import 'package:pinpoint/core/theme/app_theme.dart';
 import 'package:pinpoint/data/db/app_database.dart';
 import 'package:pinpoint/features/shell/pinpoint_shell.dart';
@@ -15,7 +18,7 @@ class PinpointApp extends StatefulWidget {
   /// Creates the root [PinpointApp] powered by [dependencies].
   const PinpointApp({super.key, required this.dependencies});
 
-  /// Application repositories, theme notifier, and clock.
+  /// Application repositories, services, theme notifier, and clock.
   final AppDependencies dependencies;
 
   @override
@@ -23,8 +26,25 @@ class PinpointApp extends StatefulWidget {
 }
 
 class _PinpointAppState extends State<PinpointApp> {
+  StreamSubscription<RegimenSettings>? _settingsSub;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.dependencies.reminderCoordinator.start();
+    _settingsSub = widget.dependencies.settingsRepository
+        .watchSettings()
+        .listen((settings) {
+          final mode = themeModeFromPreference(settings.themeMode);
+          if (widget.dependencies.themeModeNotifier.value != mode) {
+            widget.dependencies.themeModeNotifier.value = mode;
+          }
+        });
+  }
+
   @override
   void dispose() {
+    _settingsSub?.cancel();
     widget.dependencies.dispose();
     super.dispose();
   }
@@ -42,7 +62,10 @@ class _PinpointAppState extends State<PinpointApp> {
             theme: AppTheme.light(),
             darkTheme: AppTheme.dark(),
             themeMode: themeMode,
-            home: const PinpointShell(),
+            home: AppLockGate(
+              lockService: widget.dependencies.appLockService,
+              child: const PinpointShell(),
+            ),
           );
         },
       ),

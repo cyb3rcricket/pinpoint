@@ -151,6 +151,20 @@ class RegimenSettingsTable extends Table {
   /// Whether stealth / privacy-redacted labels are enabled in the UI.
   BoolColumn get stealthMode => boolean().withDefault(const Constant(false))();
 
+  /// Persisted UI theme preference (`system`, `light`, or `dark`).
+  TextColumn get themeMode => text()
+      .map(const AppThemePreferenceConverter())
+      .withDefault(const Constant('system'))();
+
+  /// Whether local scheduled shot reminders are enabled.
+  BoolColumn get remindersEnabled =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Preferred reminder time expressed as minutes from local midnight
+  /// (`0..1439`; default `540` = 9:00 AM).
+  IntColumn get reminderMinutesFromMidnight =>
+      integer().withDefault(const Constant(540))();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 
