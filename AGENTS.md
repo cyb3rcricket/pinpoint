@@ -80,3 +80,5 @@ Before considering any task complete, run both checks from the repository root a
 flutter analyze
 flutter test
 ```
+
+- **License Header:** Start every new hand-written `.dart` file under `lib/` and `test/` (skip generated `*.g.dart` files) with the 5-line `SPDX-License-Identifier: MPL-2.0` MPL-2.0 header followed by a blank line.
