@@ -58,6 +58,7 @@ dev_dependencies:
   drift_dev: ^2.36.0
   build_runner: ^2.15.1
   flutter_launcher_icons: ^0.14.4
+  flutter_native_splash: ^2.4.8
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
