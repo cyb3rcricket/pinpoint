@@ -85,7 +85,7 @@ Pinpoint is built so your health data never leaves your device unless you explic
 
 ## Roadmap / Future Ideas
 
-* **v1.0 Release Polish:** Custom app icon, splash screen, and prebuilt GitHub Release APKs / macOS builds.
+* **v1.0 Release Polish:** Prebuilt GitHub Release APKs / macOS builds.
 * **Physical Mobile Testing:** On-device Android/iOS verification for biometric unlock prompts and scheduled shot notifications.
 * **Optional Personal Curve Calibration:** Evaluating an opt-in toggle to gently scale projected curves using logged trough lab-to-model ratios (while always keeping the unscaled population curve available).
 * **Optional At-Rest SQLite Encryption:** Evaluating SQLCipher against native build complexity and backup ergonomics.
@@ -100,7 +100,58 @@ Pinpoint is built so your health data never leaves your device unless you explic
 
 ### Quick Start
 ```bash
-git clone [https://github.com/cyb3rcricket/pinpoint.git](https://github.com/cyb3rcricket/pinpoint.git)
+git clone https://github.com/cyb3rcricket/pinpoint.git
 cd pinpoint
 flutter pub get
 flutter run -d macos
+```
+
+### Code Generation & Verification
+If you modify Drift tables or schema migrations, regenerate the database code with:
+
+```bash
+dart run build_runner build
+```
+
+Before opening a PR, run the same checks enforced in CI (`.github/workflows/ci.yml`):
+
+```bash
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze --fatal-infos
+flutter test
+```
+
+To regenerate the README screenshots from an in-memory demo database:
+
+```bash
+flutter test --update-goldens test/docs/screenshots_test.dart
+```
+
+---
+
+## Medical & Modeling Disclaimer
+
+Pinpoint is an informational logging and visualization tool—**it is not medical advice, a diagnosis tool, or a dosing prescriber.**
+
+* Estimated curves are **pharmacokinetic simulations** fitted to published study data, where data quality and sample sizes vary across esters and formulations.
+* Curves reflect **population averages**; real-world absorption, metabolism, injection technique, and peak/trough levels vary substantially from person to person.
+* Do not make hormone regimen changes solely from simulated curves. Confirm your actual levels with blood tests and discuss dosing decisions with a qualified healthcare provider.
+
+---
+
+## Scientific Credit & References
+
+Pinpoint's pharmacokinetic engine is built around the open mathematical modeling and published work from **Transfeminine Science**:
+
+* [Injectable Estradiol Simulator](https://transfemscience.org/misc/injectable-e2-simulator/) — Original interactive web simulator by Aly
+* [Injectable Estradiol Simulator Advanced](https://transfemscience.org/misc/injectable-e2-simulator-advanced/) — Extended simulator version by Luna (built from Aly's original simulator)
+* [An Interactive Web Simulator for Estradiol Levels with Injectable Estradiol Esters](https://transfemscience.org/articles/injectable-e2-simulator-release/) — Release overview and credits, including Violet's derivation of the three-compartment PK model
+* [An Informal Meta-Analysis of Estradiol Curves with Injectable Estradiol Preparations](https://transfemscience.org/articles/injectable-e2-meta-analysis/) — Literature compilation, fitting methodology, and model parameters by Aly
+
+---
+
+## License
+
+Pinpoint is licensed under the **Mozilla Public License 2.0 (MPL-2.0)**.
+
+In short: you are free to use, modify, and redistribute this project. If you change and distribute existing MPL-covered source files, those modified files stay under the MPL-2.0 with source made available.
